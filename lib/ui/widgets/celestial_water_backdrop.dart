@@ -89,7 +89,7 @@ class CelestialWaterBackdrop extends StatelessWidget {
             (ch) => Text(
               ch,
               style: TextStyle(
-                fontFamily: 'serif',
+                fontFamily: 'LXGWWenKai',
                 fontSize: 10.5,
                 height: 1.28,
                 color: AppTheme.paleGold.withValues(alpha: 0.11),

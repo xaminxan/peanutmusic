@@ -637,48 +637,67 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
           ),
 
-          SizedBox(
-            height: 40,
+          Container(
+            height: 42,
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: AppTheme.indigoCard.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.starBorder, width: 0.7),
+            ),
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               children: [
-                _filterChip(
-                  '全部 (${library.tracks.length})',
-                  LibraryTabFilter.all,
-                  filter,
-                ),
-                const SizedBox(width: 8),
-                _filterChip(
-                  '歌手 (${artistGroups.length})',
-                  LibraryTabFilter.artists,
-                  filter,
-                ),
-                const SizedBox(width: 8),
-                _filterChip(
-                  '专辑 (${albumGroups.length})',
-                  LibraryTabFilter.albums,
-                  filter,
-                ),
-                const SizedBox(width: 8),
-                _filterChip(
-                  '文件夹 (${folderGroups.length})',
-                  LibraryTabFilter.folders,
-                  filter,
-                ),
-                const SizedBox(width: 8),
-                _filterChip(
-                  'AI 歌单 (${playlistsState.playlists.length})',
-                  LibraryTabFilter.playlists,
-                  filter,
-                ),
-                const SizedBox(width: 8),
+                _filterChip('全部', LibraryTabFilter.all, filter),
+                _filterChip('歌手', LibraryTabFilter.artists, filter),
+                _filterChip('专辑', LibraryTabFilter.albums, filter),
+                _filterChip('文件夹', LibraryTabFilter.folders, filter),
+                _filterChip('歌单', LibraryTabFilter.playlists, filter),
                 _filterChip('珍藏', LibraryTabFilter.favorites, filter),
-                const SizedBox(width: 8),
                 _filterChip('离线', LibraryTabFilter.offline, filter),
               ],
             ),
           ),
+
+          if (filter == LibraryTabFilter.all ||
+              filter == LibraryTabFilter.favorites ||
+              filter == LibraryTabFilter.offline)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 12, 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      filter == LibraryTabFilter.all
+                          ? '共 ${filtered.length} 首曲目 · ${artistGroups.length} 位歌手'
+                          : filter == LibraryTabFilter.favorites
+                              ? '我的珍藏 · ${filtered.length} 首'
+                              : '本地离线 · ${filtered.length} 首',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.inkSecondary,
+                      ),
+                    ),
+                  ),
+                  if (filtered.isNotEmpty)
+                    TextButton.icon(
+                      onPressed: () => ref
+                          .read(playerProvider.notifier)
+                          .playQueue(filtered, 0),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                      label: const Text('播放全部', style: TextStyle(fontSize: 12.5)),
+                    ),
+                ],
+              ),
+            ),
 
           if (filter == LibraryTabFilter.playlists && _selectedPlaylist != null)
             _buildDrillBackBar(
@@ -959,11 +978,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
                 title: Row(
                   children: [
-                    Text(
-                      pl.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
+                    Flexible(
+                      child: Text(
+                        pl.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15.5,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1193,10 +1216,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     LibraryTabFilter current,
   ) {
     final selected = current == filter;
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) {
+    return GestureDetector(
+      onTap: () {
         ref.read(libraryFilterProvider.notifier).state = filter;
         setState(() {
           if (filter != LibraryTabFilter.artists) _selectedArtist = null;
@@ -1205,6 +1226,32 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           if (filter != LibraryTabFilter.playlists) _selectedPlaylist = null;
         });
       },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        margin: const EdgeInsets.symmetric(horizontal: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 13),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected
+              ? AppTheme.celestialBlue.withValues(alpha: 0.24)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+          border: selected
+              ? Border.all(
+                  color: AppTheme.paleGold.withValues(alpha: 0.45),
+                  width: 0.8,
+                )
+              : null,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+            color: selected ? AppTheme.paleGold : AppTheme.mistSilver,
+          ),
+        ),
+      ),
     );
   }
 

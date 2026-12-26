@@ -66,6 +66,7 @@ class LyricDocument {
 }
 
 enum LyricFontPreset {
+  wenkai('霞鹜文楷', 'LXGWWenKai'),
   serif('古韵衬线', 'serif'),
   system('系统默认', null),
   monospace('碑刻等宽', 'monospace'),
@@ -110,7 +111,7 @@ class LyricStyleConfig {
     this.inactiveColorValue = 0x889CB2C9, // 雾银蓝
     this.translationColorValue = 0xFF6AB8E0, // 天河水蓝
     this.autoAdaptCoverColor = false,
-    this.fontPreset = LyricFontPreset.serif,
+    this.fontPreset = LyricFontPreset.wenkai,
     this.fontWeightIndex = 2,
     this.lineHeight = 1.5,
     this.lineSpacing = 18.0,
@@ -200,7 +201,7 @@ class LyricStyleConfig {
       autoAdaptCoverColor: json['autoAdaptCoverColor'] as bool? ?? false,
       fontPreset: LyricFontPreset.values.firstWhere(
         (e) => e.name == fontName,
-        orElse: () => LyricFontPreset.serif,
+        orElse: () => LyricFontPreset.wenkai,
       ),
       fontWeightIndex: json['fontWeightIndex'] as int? ?? 2,
       lineHeight: (json['lineHeight'] as num?)?.toDouble() ?? 1.5,

@@ -144,23 +144,27 @@ class _LyricViewState extends ConsumerState<LyricView> {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
           child: Row(
             children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppTheme.xuanPaperCard,
-                  border: Border.all(color: AppTheme.inkBorder),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  doc.sourceLabel,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: AppTheme.inkSecondary,
+              Flexible(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppTheme.xuanPaperCard,
+                    border: Border.all(color: AppTheme.inkBorder),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    doc.sourceLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: AppTheme.inkSecondary,
+                    ),
                   ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 6),
               if (aiConfig.isReady)
                 TextButton.icon(
                   onPressed: _translating ? null : _triggerAiTranslate,

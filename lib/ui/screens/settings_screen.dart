@@ -43,7 +43,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   AudioCacheStats _cacheStats =
       const AudioCacheStats(fileCount: 0, totalBytes: 0);
   AppVersionInfo _currentVersion =
-      const AppVersionInfo(versionName: '1.4.0', buildNumber: 10);
+      const AppVersionInfo(versionName: '1.4.1', buildNumber: 11);
   bool _obscurePassword = true;
   bool _obscureAiKey = true;
   String? _lastConnectionReport;
@@ -612,11 +612,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     children: [
                       Icon(Icons.dns_rounded, color: AppTheme.cinnabarRed),
                       SizedBox(width: 8),
-                      Text(
-                        'WebDAV 服务器连接',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: Text(
+                          'WebDAV 服务器连接',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],
@@ -769,14 +773,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         color: AppTheme.jadeTeal,
                       ),
                       const SizedBox(width: 8),
-                      const Text(
-                        'Subsonic / Navidrome 服务端',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                      const Expanded(
+                        child: Text(
+                          'Subsonic / Navidrome',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       Switch(
                         value: subsonicConfig.enabled,
                         onChanged: (v) => ref
@@ -876,14 +884,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         color: AppTheme.antiqueGold,
                       ),
                       const SizedBox(width: 8),
-                      const Text(
-                        '灵枢 AI · 乐律 Skill',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                      const Expanded(
+                        child: Text(
+                          '灵枢 AI · 乐律 Skill',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       Switch(
                         value: aiConfig.enabled,
                         onChanged: (v) => ref
@@ -1100,11 +1112,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     children: [
                       Icon(Icons.cloud_sync_rounded, color: AppTheme.jadeTeal),
                       SizedBox(width: 8),
-                      Text(
-                        '边听边缓存与 NAS 备份',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: Text(
+                          '边听边缓存与 NAS 备份',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],
@@ -1177,14 +1193,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         color: AppTheme.cinnabarRed,
                       ),
                       const SizedBox(width: 8),
-                      const Text(
-                        '应用内直接更新',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                      const Expanded(
+                        child: Text(
+                          '应用内直接更新',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       Text(
                         _currentVersion.display,
                         style: const TextStyle(

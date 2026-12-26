@@ -307,14 +307,18 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                             color: AppTheme.cinnabarRed,
                           ),
                           const SizedBox(width: 8),
-                          const Text(
-                            '灵枢 AI · 无损旁挂刮削',
-                            style: TextStyle(
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w700,
+                          const Expanded(
+                            child: Text(
+                              '灵枢 AI · 无损旁挂刮削',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
@@ -406,11 +410,15 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                             color: AppTheme.antiqueGold,
                           ),
                           SizedBox(width: 8),
-                          Text(
-                            '灵枢 AI · 自动分卷建单 Skill',
-                            style: TextStyle(
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w700,
+                          Expanded(
+                            child: Text(
+                              '灵枢 AI · 自动分卷建单 Skill',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ],

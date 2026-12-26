@@ -1,7 +1,7 @@
 name: fn_music
 description: "A Flutter music player for fnOS WebDAV with lyrics adaptation, scraping, and online download."
 publish_to: 'none'
-version: 1.4.0+10
+version: 1.4.1+11
 
 environment:
   sdk: ^3.12.2
@@ -33,3 +33,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/logo.png
+  fonts:
+    - family: LXGWWenKai
+      fonts:
+        - asset: assets/fonts/LXGWWenKaiLite-Regular.ttf

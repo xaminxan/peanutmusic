@@ -66,7 +66,7 @@ class AppTheme {
       brightness: Brightness.dark,
       colorScheme: scheme,
       scaffoldBackgroundColor: Colors.transparent,
-      fontFamily: 'serif',
+      fontFamily: 'LXGWWenKai',
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
         foregroundColor: moonSilver,
@@ -79,7 +79,7 @@ class AppTheme {
           statusBarBrightness: Brightness.dark,
         ),
         titleTextStyle: TextStyle(
-          fontFamily: 'serif',
+          fontFamily: 'LXGWWenKai',
           color: moonSilver,
           fontSize: 21,
           fontWeight: FontWeight.w700,
@@ -114,7 +114,7 @@ class AppTheme {
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return TextStyle(
-            fontFamily: 'serif',
+            fontFamily: 'LXGWWenKai',
             fontSize: 12,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
             color: selected ? paleGold : mistSilver,
@@ -126,7 +126,7 @@ class AppTheme {
         selectedColor: celestialBlue.withValues(alpha: 0.25),
         side: BorderSide(color: starBorder),
         labelStyle: const TextStyle(
-          fontFamily: 'serif',
+          fontFamily: 'LXGWWenKai',
           color: moonSilver,
           fontSize: 13,
         ),
@@ -139,7 +139,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(12),
           ),
           textStyle: const TextStyle(
-            fontFamily: 'serif',
+            fontFamily: 'LXGWWenKai',
             fontWeight: FontWeight.w700,
             letterSpacing: 0.8,
           ),
@@ -153,7 +153,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(12),
           ),
           textStyle: const TextStyle(
-            fontFamily: 'serif',
+            fontFamily: 'LXGWWenKai',
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -179,7 +179,7 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         backgroundColor: const Color(0xFF213C5E),
         contentTextStyle: const TextStyle(
-          fontFamily: 'serif',
+          fontFamily: 'LXGWWenKai',
           color: moonSilver,
         ),
         behavior: SnackBarBehavior.floating,
