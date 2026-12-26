@@ -64,7 +64,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
         .toList();
     if (tracks.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('全部曲目皆已完成刮削与词卷适配')),
+        SnackBar(content: Text('全部曲目皆已完成刮削与词卷适配')),
       );
       return;
     }
@@ -87,7 +87,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
       } catch (_) {}
       // Gentle pacing when AI is enabled to avoid hitting per-minute rate limits
       if (aiEnabled && i + 1 < tracks.length) {
-        await Future<void>.delayed(const Duration(milliseconds: 800));
+        await Future<void>.delayed(Duration(milliseconds: 800));
       }
     }
     if (mounted) {
@@ -111,7 +111,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('寻音与灵枢刮削'),
+        title: Text('寻音与灵枢刮削'),
         bottom: TabBar(
           controller: _tabController,
           labelColor: AppTheme.cinnabarRed,
@@ -138,18 +138,18 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                         controller: _searchController,
                         textInputAction: TextInputAction.search,
                         onSubmitted: (_) => _doSearch(),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           hintText: '搜索在线音乐并下载回 WebDAV...',
                           prefixIcon: Icon(Icons.search_rounded),
                           contentPadding: EdgeInsets.symmetric(vertical: 0),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    SizedBox(width: 8),
                     FilledButton(
                       onPressed: _searching ? null : _doSearch,
                       child: _searching
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 18,
                               height: 18,
                               child: CircularProgressIndicator(
@@ -157,7 +157,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                                 color: Colors.white,
                               ),
                             )
-                          : const Text('寻曲'),
+                          : Text('寻曲'),
                     ),
                   ],
                 ),
@@ -174,14 +174,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         '下载与回传队列',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       ...tasks.take(3).map(
                             (t) => Padding(
                               padding: const EdgeInsets.only(bottom: 8),
@@ -195,12 +195,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                                           '${t.title} - ${t.artist}',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 12.5),
+                                          style: TextStyle(fontSize: 12.5),
                                         ),
                                       ),
                                       Text(
                                         _statusLabel(t),
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 11.5,
                                           color: AppTheme.jadeTeal,
                                           fontWeight: FontWeight.w600,
@@ -208,7 +208,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: 4),
+                                  SizedBox(height: 4),
                                   LinearProgressIndicator(
                                     value: t.progress,
                                     minHeight: 3,
@@ -223,7 +223,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                 ),
               Expanded(
                 child: _results.isEmpty
-                    ? const Center(
+                    ? Center(
                         child: Padding(
                           padding: EdgeInsets.all(24),
                           child: Text(
@@ -239,7 +239,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                     : ListView.separated(
                         padding: const EdgeInsets.only(bottom: 110),
                         itemCount: _results.length,
-                        separatorBuilder: (_, _) => const Divider(
+                        separatorBuilder: (_, _) => Divider(
                           height: 1,
                           indent: 76,
                           endIndent: 16,
@@ -257,13 +257,13 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                               item.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
+                              style: TextStyle(fontWeight: FontWeight.w600),
                             ),
                             subtitle: Text(
                               '${item.artist} · ${item.album} (${item.sourceName})',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 color: AppTheme.inkSecondary,
                               ),
@@ -271,7 +271,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                             trailing: IconButton(
                               tooltip: '下载并入库',
                               color: AppTheme.cinnabarRed,
-                              icon: const Icon(Icons.download_rounded),
+                              icon: Icon(Icons.download_rounded),
                               onPressed: () {
                                 ref
                                     .read(downloadQueueProvider.notifier)
@@ -302,12 +302,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                     children: [
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.auto_fix_high_rounded,
                             color: AppTheme.cinnabarRed,
                           ),
-                          const SizedBox(width: 8),
-                          const Expanded(
+                          SizedBox(width: 8),
+                          Expanded(
                             child: Text(
                               '灵枢 AI · 无损旁挂刮削',
                               maxLines: 1,
@@ -318,7 +318,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
@@ -343,8 +343,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      const Text(
+                      SizedBox(height: 10),
+                      Text(
                         '开启灵枢 AI 后，刮削将自动启用「智能洗名 Skill」精准识别杂乱文件名，再联动高清封面与同步词卷（可选 AI 双语翻译），并以 .lrc / .info.json / .jpg 旁挂写回 WebDAV，绝不损伤原无损音轨。',
                         style: TextStyle(
                           fontSize: 13,
@@ -352,33 +352,33 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                           color: AppTheme.inkSecondary,
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: 16),
                       Row(
                         children: [
                           _statBox('藏曲总数', '${library.tracks.length}'),
-                          const SizedBox(width: 10),
+                          SizedBox(width: 10),
                           _statBox('待补全/缺词', '$unscrapedCount'),
                         ],
                       ),
                       if (_scrapeProgressText.isNotEmpty) ...[
-                        const SizedBox(height: 14),
+                        SizedBox(height: 14),
                         Text(
                           _scrapeProgressText,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             color: AppTheme.jadeTeal,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
-                      const SizedBox(height: 16),
+                      SizedBox(height: 16),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
                           onPressed:
                               _batchScraping ? null : _batchScrapeUnscraped,
                           icon: _batchScraping
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 16,
                                   height: 16,
                                   child: CircularProgressIndicator(
@@ -386,7 +386,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                                     color: Colors.white,
                                   ),
                                 )
-                              : const Icon(Icons.auto_awesome_rounded),
+                              : Icon(Icons.auto_awesome_rounded),
                           label: Text(
                             _batchScraping ? '正在批量刮削...' : '一键批量刮削缺失项',
                           ),
@@ -396,14 +396,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(18),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
                           Icon(
                             Icons.queue_music_rounded,
@@ -423,8 +423,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      const Text(
+                      SizedBox(height: 10),
+                      Text(
                         '根据已扫描的全部曲库，自动识别曲风与语种，归纳生成「古风雅韵」「华语流行」「国语经典」等专属歌单，生成后可在「曲库 → AI 歌单」中直接播放。',
                         style: TextStyle(
                           fontSize: 13,
@@ -433,10 +433,10 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                         ),
                       ),
                       if (playlistsState.progressText.isNotEmpty) ...[
-                        const SizedBox(height: 12),
+                        SizedBox(height: 12),
                         Text(
                           playlistsState.progressText,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             color: AppTheme.jadeTeal,
                             fontWeight: FontWeight.w600,
@@ -444,16 +444,16 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                         ),
                       ],
                       if (playlistsState.errorMessage != null) ...[
-                        const SizedBox(height: 12),
+                        SizedBox(height: 12),
                         Text(
                           playlistsState.errorMessage!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             color: AppTheme.cinnabarRed,
                           ),
                         ),
                       ],
-                      const SizedBox(height: 14),
+                      SizedBox(height: 14),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
@@ -465,7 +465,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                                     customHint: '古风、流行、国语、经典',
                                   ),
                           icon: playlistsState.isGenerating
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 16,
                                   height: 16,
                                   child: CircularProgressIndicator(
@@ -473,7 +473,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                                     color: Colors.white,
                                   ),
                                 )
-                              : const Icon(Icons.auto_awesome_mosaic_rounded),
+                              : Icon(Icons.auto_awesome_mosaic_rounded),
                           label: Text(
                             playlistsState.isGenerating
                                 ? '灵枢 AI 正在分卷建单...'
@@ -506,16 +506,16 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
           children: [
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
                 color: AppTheme.inkPrimary,
               ),
             ),
-            const SizedBox(height: 2),
+            SizedBox(height: 2),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 color: AppTheme.inkSecondary,
               ),

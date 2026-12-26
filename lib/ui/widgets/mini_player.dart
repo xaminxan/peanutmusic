@@ -31,11 +31,11 @@ class MiniPlayer extends ConsumerWidget {
         onTap: () {
           Navigator.of(context).push(
             PageRouteBuilder<void>(
-              pageBuilder: (_, _, _) => const PlayerScreen(),
+              pageBuilder: (_, _, _) => PlayerScreen(),
               transitionsBuilder: (_, animation, _, child) {
                 return SlideTransition(
                   position: Tween<Offset>(
-                    begin: const Offset(0, 1),
+                    begin: Offset(0, 1),
                     end: Offset.zero,
                   ).animate(
                     CurvedAnimation(
@@ -64,7 +64,7 @@ class MiniPlayer extends ConsumerWidget {
                   BoxShadow(
                     color: AppTheme.inkPrimary.withValues(alpha: 0.08),
                     blurRadius: 16,
-                    offset: const Offset(0, 6),
+                    offset: Offset(0, 6),
                   ),
                 ],
               ),
@@ -84,7 +84,7 @@ class MiniPlayer extends ConsumerWidget {
                           size: 44,
                           borderRadius: 10,
                         ),
-                        const SizedBox(width: 12),
+                        SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,18 +93,18 @@ class MiniPlayer extends ConsumerWidget {
                                 track.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.w700,
                                   color: AppTheme.inkPrimary,
                                 ),
                               ),
-                              const SizedBox(height: 2),
+                              SizedBox(height: 2),
                               Text(
                                 '${track.artist} · ${track.format}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   color: AppTheme.inkSecondary,
                                 ),
@@ -115,7 +115,7 @@ class MiniPlayer extends ConsumerWidget {
                         IconButton(
                           color: AppTheme.cinnabarRed,
                           icon: playerState.isBuffering
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 20,
                                   height: 20,
                                   child: CircularProgressIndicator(
@@ -133,7 +133,7 @@ class MiniPlayer extends ConsumerWidget {
                         ),
                         IconButton(
                           color: AppTheme.inkPrimary,
-                          icon: const Icon(Icons.skip_next_rounded, size: 26),
+                          icon: Icon(Icons.skip_next_rounded, size: 26),
                           onPressed: () =>
                               ref.read(playerProvider.notifier).next(),
                         ),
@@ -144,7 +144,7 @@ class MiniPlayer extends ConsumerWidget {
                     value: progress,
                     minHeight: 2.5,
                     backgroundColor: AppTheme.inkBorder,
-                    valueColor: const AlwaysStoppedAnimation<Color>(
+                    valueColor: AlwaysStoppedAnimation<Color>(
                       AppTheme.cinnabarRed,
                     ),
                   ),

@@ -31,6 +31,8 @@ Future<void> main() async {
 
   // Preload all persisted user settings before rendering the first frame
   final prefs = PrefsService();
+  final initialThemeMode = await prefs.loadThemeMode();
+  AppTheme.applySystemUi(initialThemeMode);
   final initialWebDav = await prefs.loadWebDavConfig();
   final initialAi = await prefs.loadAiConfig();
   final initialLyricStyle = await prefs.loadLyricStyle();
@@ -41,6 +43,7 @@ Future<void> main() async {
   runApp(
     ProviderScope(
       overrides: [
+        initialThemeModeProvider.overrideWithValue(initialThemeMode),
         initialWebDavConfigProvider.overrideWithValue(initialWebDav),
         initialAiConfigProvider.overrideWithValue(initialAi),
         initialLyricStyleProvider.overrideWithValue(initialLyricStyle),

@@ -25,14 +25,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final aiConfig = ref.read(aiConfigProvider);
     if (!aiConfig.isReady) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先在「设置 → 灵枢 AI」中启用并填写 API Key')),
+        SnackBar(content: Text('请先在「设置 → 灵枢 AI」中启用并填写 API Key')),
       );
       return;
     }
     final tracks = ref.read(libraryProvider).tracks;
     if (tracks.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先同步扫描 WebDAV 曲库后再使用灵枢点歌')),
+        SnackBar(content: Text('请先同步扫描 WebDAV 曲库后再使用灵枢点歌')),
       );
       return;
     }
@@ -50,9 +50,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           backgroundColor: AppTheme.xuanPaperCard,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: AppTheme.antiqueGold, width: 1.1),
+            side: BorderSide(color: AppTheme.antiqueGold, width: 1.1),
           ),
-          title: const Row(
+          title: Row(
             children: [
               Icon(Icons.auto_awesome_rounded, color: AppTheme.cinnabarRed),
               SizedBox(width: 8),
@@ -63,39 +63,39 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 '告诉我此刻的心情或场景，AI 将从你的 NAS 曲库中精准挑歌并直接开播。',
                 style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
                 children: presets
                     .map(
                       (p) => ActionChip(
-                        label: Text(p, style: const TextStyle(fontSize: 12)),
+                        label: Text(p, style: TextStyle(fontSize: 12)),
                         onPressed: loading ? null : () => moodCtrl.text = p,
                       ),
                     )
                     .toList(),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               TextField(
                 controller: moodCtrl,
                 enabled: !loading,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: '此刻想听什么感觉？',
                   hintText: '如：下班路上听点温柔的国语老歌',
                 ),
               ),
               if (loading) ...[
-                const SizedBox(height: 12),
-                const LinearProgressIndicator(minHeight: 4),
-                const SizedBox(height: 6),
+                SizedBox(height: 12),
+                LinearProgressIndicator(minHeight: 4),
+                SizedBox(height: 6),
                 Text(
                   statusText.isEmpty ? '灵枢 DJ 正在翻阅曲库择曲...' : statusText,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     color: AppTheme.jadeTeal,
                   ),
@@ -107,7 +107,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             if (!loading)
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('取消'),
+                child: Text('取消'),
               ),
             FilledButton(
               onPressed: loading
@@ -143,7 +143,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               content: Text(
                                 '「${curated.title}」已开播（${curated.tracks.length} 首）：${curated.intro}',
                               ),
-                              duration: const Duration(seconds: 4),
+                              duration: Duration(seconds: 4),
                             ),
                           );
                         }
@@ -177,9 +177,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         backgroundColor: AppTheme.xuanPaperCard,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: AppTheme.antiqueGold, width: 1.1),
+          side: BorderSide(color: AppTheme.antiqueGold, width: 1.1),
         ),
-        title: const Row(
+        title: Row(
           children: [
             Icon(Icons.auto_awesome_rounded, color: AppTheme.cinnabarRed),
             SizedBox(width: 8),
@@ -190,14 +190,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               '遵循「宁缺毋滥、精准优先」原则：每个分类最多精选 100 首最经典/最贴切的歌曲，不强塞无关曲目；也可直接根据你的常听/收藏习惯生成专属同类歌单。',
               style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             TextField(
               controller: hintCtrl,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: '偏好分类（精选分类建单时生效）',
                 hintText: '如：古风、流行、国语、经典、粤语',
               ),
@@ -207,14 +207,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text('取消'),
           ),
           OutlinedButton(
             onPressed: () {
               Navigator.pop(ctx);
               ref.read(playlistsProvider.notifier).generateHabitPlaylistWithAi();
             },
-            child: const Text('按常听习惯建单'),
+            child: Text('按常听习惯建单'),
           ),
           FilledButton(
             onPressed: () {
@@ -223,7 +223,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   .read(playlistsProvider.notifier)
                   .generateWithAi(customHint: hintCtrl.text.trim());
             },
-            child: const Text('精选分类建单'),
+            child: Text('精选分类建单'),
           ),
         ],
       ),
@@ -268,7 +268,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppTheme.xuanPaperSurface,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => SafeArea(
@@ -276,7 +276,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              title: const Text(
+              title: Text(
                 '加入歌单',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
@@ -285,13 +285,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   Navigator.pop(ctx);
                   _showCreateManualPlaylistDialog(initialTrack: track);
                 },
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('新建歌单'),
+                icon: Icon(Icons.add_rounded, size: 18),
+                label: Text('新建歌单'),
               ),
             ),
-            const Divider(height: 1),
+            Divider(height: 1),
             if (playlists.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
                   '暂无歌单，点击右上角「新建歌单」即可创建',
@@ -306,7 +306,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   itemBuilder: (_, i) {
                     final pl = playlists[i];
                     return ListTile(
-                      leading: const Icon(
+                      leading: Icon(
                         Icons.queue_music_rounded,
                         color: AppTheme.cinnabarRed,
                       ),
@@ -339,11 +339,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.xuanPaperCard,
-        title: const Text('新建个人歌单'),
+        title: Text('新建个人歌单'),
         content: TextField(
           controller: nameCtrl,
           autofocus: true,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: '歌单名称',
             hintText: '如：通勤必听、深夜独处',
           ),
@@ -351,7 +351,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text('取消'),
           ),
           FilledButton(
             onPressed: () async {
@@ -369,7 +369,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 );
               }
             },
-            child: const Text('创建'),
+            child: Text('创建'),
           ),
         ],
       ),
@@ -380,7 +380,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppTheme.xuanPaperSurface,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => SafeArea(
@@ -390,18 +390,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ListTile(
               title: Text(
                 track.title,
-                style: const TextStyle(fontWeight: FontWeight.w700),
+                style: TextStyle(fontWeight: FontWeight.w700),
               ),
               subtitle: Text('${track.artist} · ${track.remotePath}'),
             ),
-            const Divider(height: 1),
+            Divider(height: 1),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.playlist_play_rounded,
                 color: AppTheme.cinnabarRed,
               ),
-              title: const Text('下一首播放'),
-              subtitle: const Text('插入当前播放队列的下一顺位'),
+              title: Text('下一首播放'),
+              subtitle: Text('插入当前播放队列的下一顺位'),
               onTap: () async {
                 Navigator.pop(ctx);
                 await ref.read(playerProvider.notifier).insertNext(track);
@@ -413,23 +413,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.playlist_add_rounded,
                 color: AppTheme.antiqueGold,
               ),
-              title: const Text('加入歌单'),
+              title: Text('加入歌单'),
               onTap: () {
                 Navigator.pop(ctx);
                 _showAddToPlaylistSheet(track);
               },
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.auto_fix_high_rounded,
                 color: AppTheme.jadeTeal,
               ),
-              title: const Text('刮削元数据、封面与词卷'),
-              subtitle: const Text('已开启灵枢 AI 时将自动洗名增强并写回 WebDAV'),
+              title: Text('刮削元数据、封面与词卷'),
+              subtitle: Text('已开启灵枢 AI 时将自动洗名增强并写回 WebDAV'),
               onTap: () async {
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -539,21 +539,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 fit: BoxFit.cover,
               ),
             ),
-            const SizedBox(width: 10),
-            const Text('花生音乐'),
+            SizedBox(width: 10),
+            Text('花生音乐'),
           ],
         ),
         actions: [
           IconButton(
             tooltip: '灵枢 DJ · 一句话点歌',
-            icon: const Icon(
+            icon: Icon(
               Icons.auto_awesome_rounded,
               color: AppTheme.cinnabarRed,
             ),
             onPressed: _showMoodDjDialog,
           ),
           if (library.isScanning)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(right: 16),
               child: SizedBox(
                 width: 20,
@@ -564,7 +564,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           else
             IconButton(
               tooltip: '同步 WebDAV 曲库',
-              icon: const Icon(Icons.sync_rounded),
+              icon: Icon(Icons.sync_rounded),
               onPressed: () =>
                   ref.read(libraryProvider.notifier).syncFromWebDav(),
             ),
@@ -588,7 +588,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 library.scanStatus,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   color: AppTheme.jadeTeal,
                 ),
@@ -608,7 +608,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
               child: Text(
                 library.errorMessage!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   color: AppTheme.cinnabarRed,
                 ),
@@ -622,10 +622,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 hintText: '寻曲名、歌者、专辑...',
-                prefixIcon: const Icon(Icons.search_rounded),
+                prefixIcon: Icon(Icons.search_rounded),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
-                        icon: const Icon(Icons.clear_rounded),
+                        icon: Icon(Icons.clear_rounded),
                         onPressed: () {
                           _searchController.clear();
                           setState(() {});
@@ -676,7 +676,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               : '本地离线 · ${filtered.length} 首',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         color: AppTheme.inkSecondary,
                       ),
@@ -692,8 +692,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                      label: const Text('播放全部', style: TextStyle(fontSize: 12.5)),
+                      icon: Icon(Icons.play_arrow_rounded, size: 18),
+                      label: Text('播放全部', style: TextStyle(fontSize: 12.5)),
                     ),
                 ],
               ),
@@ -727,7 +727,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               () => setState(() => _selectedFolder = null),
             ),
 
-          const SizedBox(height: 6),
+          SizedBox(height: 6),
 
           Expanded(
             child: (filter == LibraryTabFilter.playlists &&
@@ -763,7 +763,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     child: ListView.separated(
                       padding: const EdgeInsets.only(bottom: 110),
                       itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const Divider(
+                      separatorBuilder: (_, _) => Divider(
                         height: 1,
                         indent: 78,
                         endIndent: 16,
@@ -814,7 +814,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                   ),
                                   child: Text(
                                     track.format,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w700,
                                       color: AppTheme.paleGold,
@@ -822,7 +822,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                   ),
                                 ),
                               if (track.lyricRemotePath != null)
-                                const Padding(
+                                Padding(
                                   padding: EdgeInsets.only(right: 5),
                                   child: Icon(
                                     Icons.lyrics_rounded,
@@ -831,7 +831,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                   ),
                                 ),
                               if (track.isDownloaded)
-                                const Padding(
+                                Padding(
                                   padding: EdgeInsets.only(right: 5),
                                   child: Icon(
                                     Icons.offline_pin_rounded,
@@ -844,7 +844,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                   '${track.artist} · ${track.album}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12.5,
                                     color: AppTheme.inkSecondary,
                                   ),
@@ -853,7 +853,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ],
                           ),
                           trailing: IconButton(
-                            icon: const Icon(Icons.more_vert_rounded, size: 20),
+                            icon: Icon(Icons.more_vert_rounded, size: 20),
                             onPressed: () => _showTrackActions(track),
                           ),
                           onTap: () => ref
@@ -881,24 +881,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             padding: const EdgeInsets.all(14),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.auto_awesome_rounded,
                   color: AppTheme.antiqueGold,
                   size: 26,
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         '灵枢 AI · 自动分卷建单',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 15,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      SizedBox(height: 2),
                       Text(
                         plState.isGenerating
                             ? plState.progressText
@@ -914,7 +914,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -922,7 +922,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       onPressed:
                           plState.isGenerating ? null : _showAiPlaylistDialog,
                       child: plState.isGenerating
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 16,
                               height: 16,
                               child: CircularProgressIndicator(
@@ -932,7 +932,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             )
                           : Text(plState.playlists.isEmpty ? 'AI 建单' : 'AI 归纳'),
                     ),
-                    const SizedBox(height: 4),
+                    SizedBox(height: 4),
                     TextButton(
                       onPressed: () => _showCreateManualPlaylistDialog(),
                       style: TextButton.styleFrom(
@@ -943,7 +943,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         ),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                      child: const Text('+ 新建歌单', style: TextStyle(fontSize: 12)),
+                      child: Text('+ 新建歌单', style: TextStyle(fontSize: 12)),
                     ),
                   ],
                 ),
@@ -951,9 +951,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         if (plState.playlists.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 42),
             child: Center(
               child: Text(
@@ -983,13 +983,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         pl.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 15.5,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 7,
@@ -1001,7 +1001,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       ),
                       child: Text(
                         pl.moodTag,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10.5,
                           color: AppTheme.cinnabarRed,
                           fontWeight: FontWeight.w600,
@@ -1016,7 +1016,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     '${pl.description} · 共 ${validTracks.length} 曲',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       color: AppTheme.inkSecondary,
                     ),
@@ -1025,7 +1025,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 trailing: IconButton(
                   tooltip: '播放此歌单',
                   color: AppTheme.cinnabarRed,
-                  icon: const Icon(Icons.play_circle_fill_rounded, size: 32),
+                  icon: Icon(Icons.play_circle_fill_rounded, size: 32),
                   onPressed: validTracks.isEmpty
                       ? null
                       : () => ref
@@ -1051,17 +1051,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         children: [
           TextButton.icon(
             onPressed: onBack,
-            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            icon: Icon(Icons.arrow_back_rounded, size: 18),
             label: Text(backLabel),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           Expanded(
             child: Text(
               currentTitle,
               textAlign: TextAlign.end,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w700,
                 color: AppTheme.cinnabarRed,
               ),
@@ -1089,7 +1089,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return Center(
         child: Text(
           emptyText,
-          style: const TextStyle(color: AppTheme.inkSecondary),
+          style: TextStyle(color: AppTheme.inkSecondary),
         ),
       );
     }
@@ -1097,7 +1097,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 110),
       itemCount: entries.length,
-      separatorBuilder: (_, _) => const Divider(height: 1, indent: 68),
+      separatorBuilder: (_, _) => Divider(height: 1, indent: 68),
       itemBuilder: (_, idx) {
         final entry = entries[idx];
         final sample = entry.value.first;
@@ -1117,13 +1117,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             entry.key,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700),
+            style: TextStyle(fontWeight: FontWeight.w700),
           ),
           subtitle: Text(
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
               color: AppTheme.inkSecondary,
             ),
@@ -1131,7 +1131,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           trailing: IconButton(
             tooltip: '直接播放',
             color: AppTheme.cinnabarRed,
-            icon: const Icon(Icons.play_circle_outline_rounded, size: 28),
+            icon: Icon(Icons.play_circle_outline_rounded, size: 28),
             onPressed: () =>
                 ref.read(playerProvider.notifier).playQueue(entry.value, 0),
           ),
@@ -1149,7 +1149,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ..sort((a, b) => a.key.compareTo(b.key));
 
     if (entries.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           '暂无文件夹数据',
           style: TextStyle(color: AppTheme.inkSecondary),
@@ -1160,7 +1160,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 110),
       itemCount: entries.length,
-      separatorBuilder: (_, _) => const Divider(height: 1, indent: 64),
+      separatorBuilder: (_, _) => Divider(height: 1, indent: 64),
       itemBuilder: (_, idx) {
         final entry = entries[idx];
         final path = entry.key;
@@ -1176,7 +1176,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               color: AppTheme.jadeTeal.withValues(alpha: 0.13),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.folder_rounded,
               color: AppTheme.jadeTeal,
               size: 24,
@@ -1186,13 +1186,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             folderName,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700),
+            style: TextStyle(fontWeight: FontWeight.w700),
           ),
           subtitle: Text(
             '$path · ${entry.value.length} 首',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               color: AppTheme.inkSecondary,
             ),
@@ -1200,7 +1200,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           trailing: IconButton(
             tooltip: '播放该文件夹',
             color: AppTheme.cinnabarRed,
-            icon: const Icon(Icons.play_circle_outline_rounded, size: 28),
+            icon: Icon(Icons.play_circle_outline_rounded, size: 28),
             onPressed: () =>
                 ref.read(playerProvider.notifier).playQueue(entry.value, 0),
           ),
@@ -1227,7 +1227,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         });
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        duration: Duration(milliseconds: 180),
         margin: const EdgeInsets.symmetric(horizontal: 2),
         padding: const EdgeInsets.symmetric(horizontal: 13),
         alignment: Alignment.center,
@@ -1270,33 +1270,33 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 height: 86,
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             Text(
               hasConfig ? '藏曲阁尚空' : '尚未连通 WebDAV',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
                 color: AppTheme.inkPrimary,
               ),
             ),
-            const SizedBox(height: 8),
+            SizedBox(height: 8),
             Text(
               hasConfig
                   ? '轻触右上角同步图标扫描 WebDAV 音乐卷宗，或前往「发现/刮削」寻曲入库。'
                   : '请前往底部「设置」页配置 WebDAV 服务器地址、目录与账号，并可开启灵枢 AI 助力刮削。',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppTheme.inkSecondary,
                 height: 1.5,
               ),
             ),
             if (hasConfig) ...[
-              const SizedBox(height: 18),
+              SizedBox(height: 18),
               FilledButton.icon(
                 onPressed: () =>
                     ref.read(libraryProvider.notifier).syncFromWebDav(),
-                icon: const Icon(Icons.sync_rounded),
-                label: const Text('立即寻音同步'),
+                icon: Icon(Icons.sync_rounded),
+                label: Text('立即寻音同步'),
               ),
             ],
           ],

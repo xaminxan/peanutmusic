@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:just_audio/just_audio.dart';
 
 import '../../core/models/track.dart';
 import '../../core/theme/app_theme.dart';
@@ -26,44 +27,148 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   void _openSoundSettingsSheet() {
     const speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+    const presets = <(String, List<double>)>[
+      ('原音', [0.0, 0.0, 0.0, 0.0, 0.0]),
+      ('低音增强', [4.5, 3.0, 0.5, 0.0, 1.0]),
+      ('人声清澈', [-1.0, 1.5, 3.5, 2.5, 0.5]),
+      ('古风清韵', [1.0, 2.0, 1.5, 3.0, 3.5]),
+      ('现场环绕', [2.5, 1.0, 0.0, 2.5, 3.5]),
+      ('摇滚律动', [4.0, 2.0, -1.0, 2.5, 4.0]),
+    ];
+
+    final audio = ref.read(audioPlayerServiceProvider);
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppTheme.xuanPaperSurface,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) => Consumer(
         builder: (ctx, sheetRef, _) {
           final currentSpeed = sheetRef.watch(playerProvider).playbackSpeed;
           return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
                       Icon(Icons.equalizer_rounded, color: AppTheme.cinnabarRed),
                       SizedBox(width: 8),
-                      Text(
-                        '音效与播放倍速',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: Text(
+                          '内置均衡器 (EQ) 与倍速',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
+                      ),
+                      StreamBuilder<bool>(
+                        stream: audio.equalizer.enabledStream,
+                        builder: (_, snap) {
+                          final enabled = snap.data ?? false;
+                          return Switch(
+                            value: enabled,
+                            onChanged: (v) => audio.setEqEnabled(v),
+                          );
+                        },
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  const Text(
+                  SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: presets
+                        .map(
+                          (p) => ActionChip(
+                            label: Text(p.$1, style: TextStyle(fontSize: 12)),
+                            onPressed: () => audio.applyEqPreset(p.$2),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  SizedBox(height: 12),
+                  FutureBuilder<AndroidEqualizerParameters>(
+                    future: audio.equalizer.parameters,
+                    builder: (_, snap) {
+                      if (!snap.hasData) {
+                        return Text(
+                          '请先开始播放一首曲目，即可实时调节 5 段硬件均衡器',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppTheme.inkSecondary,
+                          ),
+                        );
+                      }
+                      final params = snap.data!;
+                      return Column(
+                        children: params.bands.map((band) {
+                          final hz = band.centerFrequency.round();
+                          final freqLabel = hz >= 1000
+                              ? '${(hz / 1000).toStringAsFixed(1)}k'
+                              : '$hz Hz';
+                          return StreamBuilder<double>(
+                            stream: band.gainStream,
+                            builder: (_, gSnap) {
+                              final gain = (gSnap.data ?? 0.0).clamp(
+                                params.minDecibels,
+                                params.maxDecibels,
+                              );
+                              return Row(
+                                children: [
+                                  SizedBox(
+                                    width: 52,
+                                    child: Text(
+                                      freqLabel,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppTheme.inkSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Slider(
+                                      min: params.minDecibels,
+                                      max: params.maxDecibels,
+                                      value: gain,
+                                      onChanged: (v) async {
+                                        await audio.setEqEnabled(true);
+                                        await band.setGain(v);
+                                      },
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 46,
+                                    child: Text(
+                                      '${gain >= 0 ? '+' : ''}${gain.toStringAsFixed(1)}dB',
+                                      textAlign: TextAlign.end,
+                                      style: TextStyle(fontSize: 11.5),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          );
+                        }).toList(),
+                      );
+                    },
+                  ),
+                  Divider(height: 22),
+                  Text(
                     '播放倍速',
                     style: TextStyle(
                       fontSize: 13,
                       color: AppTheme.inkSecondary,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
                     children: speeds
@@ -78,27 +183,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         )
                         .toList(),
                   ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        Navigator.pop(ctx);
-                        final ok = await ref
-                            .read(playerProvider.notifier)
-                            .openSystemEqualizer();
-                        if (!ok && mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('当前设备未提供系统内置均衡器面板'),
-                            ),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.graphic_eq_rounded),
-                      label: const Text('打开 Android 系统均衡器 (EQ / 杜比音效)'),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -108,21 +192,100 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     );
   }
 
+  void _openPlayerToolsSheet(Track track, PlayerControllerState playerState) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppTheme.xuanPaperSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 10),
+              child: Row(
+                children: [
+                  Text(
+                    '播放页工具',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1),
+            ListTile(
+              leading: Icon(Icons.equalizer_rounded, color: AppTheme.cinnabarRed),
+              title: Text('内置均衡器 (EQ) 与倍速'),
+              subtitle: Text('当前倍速 ${playerState.playbackSpeed}x · 支持 5 段频响调节'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _openSoundSettingsSheet();
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.bedtime_rounded, color: AppTheme.antiqueGold),
+              title: Text('定时关闭'),
+              subtitle: Text(
+                playerState.sleepTimerRemaining != null
+                    ? '剩余 ${(playerState.sleepTimerRemaining!.inSeconds / 60).ceil()} 分钟'
+                    : playerState.stopAfterCurrentTrack
+                        ? '播完当前曲自动停止'
+                        : '未开启',
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                _openSleepTimerSheet();
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.spatial_audio_off_rounded, color: AppTheme.jadeTeal),
+              title: Text('灵枢同韵续播'),
+              subtitle: Text('从曲库挑选 10 首最搭的相似曲目'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _openSimilarTracks(track);
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.auto_awesome_rounded, color: AppTheme.antiqueGold),
+              title: Text('灵枢玄学赏析'),
+              subtitle: Text('为当前曲目生成意境卦象与雅韵批注'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _openAiDivination(track);
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.text_format_rounded),
+              title: Text('词卷墨色与字体'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _openStyleSheet();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _openSleepTimerSheet() {
     final playerState = ref.read(playerProvider);
     final options = <(String, Duration?, bool)>[
       ('关闭定时', null, false),
       ('播完当前曲停止', null, true),
-      ('15 分钟后停止', const Duration(minutes: 15), false),
-      ('30 分钟后停止', const Duration(minutes: 30), false),
-      ('45 分钟后停止', const Duration(minutes: 45), false),
-      ('60 分钟后停止', const Duration(minutes: 60), false),
+      ('15 分钟后停止', Duration(minutes: 15), false),
+      ('30 分钟后停止', Duration(minutes: 30), false),
+      ('45 分钟后停止', Duration(minutes: 45), false),
+      ('60 分钟后停止', Duration(minutes: 60), false),
     ];
 
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppTheme.xuanPaperSurface,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) => SafeArea(
@@ -133,18 +296,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.bedtime_rounded,
                     color: AppTheme.cinnabarRed,
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: 8),
                   Text(
                     playerState.sleepTimerRemaining != null
                         ? '定时关闭（剩余 ${(playerState.sleepTimerRemaining!.inSeconds / 60).ceil()} 分钟）'
                         : playerState.stopAfterCurrentTrack
                             ? '定时关闭（播完当前曲停止）'
                             : '定时关闭',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                     ),
@@ -152,7 +315,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                 ],
               ),
             ),
-            const Divider(height: 1),
+            Divider(height: 1),
             ...options.map(
               (opt) => ListTile(
                 title: Text(opt.$1),
@@ -179,7 +342,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const LyricStyleSheet(),
+      builder: (_) => LyricStyleSheet(),
     );
   }
 
@@ -208,7 +371,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final aiConfig = ref.read(aiConfigProvider);
     if (!aiConfig.isReady) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先在「设置 → 灵枢 AI」中启用并填写 API Key')),
+        SnackBar(content: Text('请先在「设置 → 灵枢 AI」中启用并填写 API Key')),
       );
       return;
     }
@@ -223,7 +386,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         context: context,
         isScrollControlled: true,
         backgroundColor: AppTheme.xuanPaperSurface,
-        shape: const RoundedRectangleBorder(
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
         ),
         builder: (ctx) => SafeArea(
@@ -236,17 +399,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   padding: const EdgeInsets.fromLTRB(18, 16, 14, 8),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.spatial_audio_off_rounded,
                         color: AppTheme.cinnabarRed,
                       ),
-                      const SizedBox(width: 8),
+                      SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           curated.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
@@ -259,7 +422,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               .read(playerProvider.notifier)
                               .playQueue(curated.tracks, 0);
                         },
-                        child: const Text('立即连播'),
+                        child: Text('立即连播'),
                       ),
                     ],
                   ),
@@ -268,13 +431,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
                   child: Text(
                     curated.intro,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       color: AppTheme.inkSecondary,
                     ),
                   ),
                 ),
-                const Divider(height: 1),
+                Divider(height: 1),
                 Expanded(
                   child: ListView.builder(
                     itemCount: curated.tracks.length,
@@ -288,7 +451,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               AppTheme.cinnabarRed.withValues(alpha: 0.12),
                           child: Text(
                             '${i + 1}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               color: AppTheme.cinnabarRed,
                               fontWeight: FontWeight.w700,
@@ -336,7 +499,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final aiConfig = ref.read(aiConfigProvider);
     if (!aiConfig.isReady) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先在「设置 → 灵枢 AI」中启用并填写 API Key')),
+        SnackBar(content: Text('请先在「设置 → 灵枢 AI」中启用并填写 API Key')),
       );
       return;
     }
@@ -352,18 +515,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           backgroundColor: AppTheme.xuanPaperCard,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: AppTheme.antiqueGold, width: 1.2),
+            side: BorderSide(color: AppTheme.antiqueGold, width: 1.2),
           ),
           title: Row(
             children: [
-              const Icon(Icons.auto_awesome, color: AppTheme.cinnabarRed),
-              const SizedBox(width: 8),
+              Icon(Icons.auto_awesome, color: AppTheme.cinnabarRed),
+              SizedBox(width: 8),
               Expanded(
                 child: Text(
                   '灵枢赏析 · ${track.title}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                     color: AppTheme.inkPrimary,
@@ -374,7 +537,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           ),
           content: Text(
             text,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               height: 1.75,
               color: AppTheme.inkPrimary,
@@ -383,7 +546,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('收卷'),
+              child: Text('收卷'),
             ),
           ],
         ),
@@ -404,7 +567,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppTheme.xuanPaperSurface,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) => Consumer(
@@ -421,14 +584,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                       children: [
                         Text(
                           '当前曲单 (${playerState.queue.length})',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                             color: AppTheme.inkPrimary,
                           ),
                         ),
-                        const Spacer(),
-                        const Text(
+                        Spacer(),
+                        Text(
                           '长按拖拽排序',
                           style: TextStyle(
                             fontSize: 11.5,
@@ -438,7 +601,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                       ],
                     ),
                   ),
-                  const Divider(height: 1),
+                  Divider(height: 1),
                   Expanded(
                     child: ReorderableListView.builder(
                       itemCount: playerState.queue.length,
@@ -480,7 +643,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           ),
                           trailing: IconButton(
                             tooltip: '从队列移除',
-                            icon: const Icon(Icons.close_rounded, size: 18),
+                            icon: Icon(Icons.close_rounded, size: 18),
                             onPressed: () => sheetRef
                                 .read(playerProvider.notifier)
                                 .removeFromQueue(i),
@@ -521,7 +684,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (track == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: const Center(child: Text('当前暂无奏乐')),
+        body: Center(child: Text('当前暂无奏乐')),
       );
     }
 
@@ -550,14 +713,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              // Top bar
+              // Top bar (clean 3-slot layout: Back | 听曲 / 词卷 | 更多工具)
               Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 child: Row(
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.keyboard_arrow_down_rounded,
+                      icon: Icon(Icons.keyboard_arrow_down_rounded,
                           size: 32),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
@@ -567,68 +730,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         children: [
                           _modeChip('听曲', !_showLyrics,
                               () => setState(() => _showLyrics = false)),
-                          const SizedBox(width: 10),
+                          SizedBox(width: 12),
                           _modeChip('词卷', _showLyrics,
                               () => setState(() => _showLyrics = true)),
                         ],
                       ),
                     ),
                     IconButton(
-                      tooltip: '灵枢同韵续播',
-                      icon: _findingSimilar
-                          ? const SizedBox(
+                      tooltip: '音效、定时与灵枢工具',
+                      icon: (_findingSimilar || _divining)
+                          ? SizedBox(
                               width: 18,
                               height: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Icon(
-                              Icons.spatial_audio_off_rounded,
-                              color: AppTheme.cinnabarRed,
-                            ),
-                      onPressed: () => _openSimilarTracks(track),
-                    ),
-                    IconButton(
-                      tooltip: '灵枢玄学赏析',
-                      icon: _divining
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(
-                              Icons.auto_awesome_rounded,
-                              color: AppTheme.antiqueGold,
-                            ),
-                      onPressed: () => _openAiDivination(track),
-                    ),
-                    IconButton(
-                      tooltip: '音效与倍速',
-                      icon: Icon(
-                        Icons.equalizer_rounded,
-                        color: (playerState.playbackSpeed - 1.0).abs() > 0.01
-                            ? AppTheme.cinnabarRed
-                            : null,
-                      ),
-                      onPressed: _openSoundSettingsSheet,
-                    ),
-                    IconButton(
-                      tooltip: '定时关闭',
-                      icon: Icon(
-                        (playerState.sleepTimerRemaining != null ||
-                                playerState.stopAfterCurrentTrack)
-                            ? Icons.bedtime_rounded
-                            : Icons.bedtime_outlined,
-                        color: (playerState.sleepTimerRemaining != null ||
-                                playerState.stopAfterCurrentTrack)
-                            ? AppTheme.cinnabarRed
-                            : null,
-                      ),
-                      onPressed: _openSleepTimerSheet,
-                    ),
-                    IconButton(
-                      tooltip: '词卷墨色与字体',
-                      icon: const Icon(Icons.text_format_rounded),
-                      onPressed: _openStyleSheet,
+                          : Icon(Icons.more_horiz_rounded, size: 26),
+                      onPressed: () => _openPlayerToolsSheet(track, playerState),
                     ),
                   ],
                 ),
@@ -637,14 +754,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
               // Main content
               Expanded(
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 280),
+                  duration: Duration(milliseconds: 280),
                   child: _showLyrics
                       ? LyricView(
-                          key: const ValueKey('lyric_view'),
+                          key: ValueKey('lyric_view'),
                           onOpenStyleSettings: _openStyleSheet,
                         )
                       : GestureDetector(
-                          key: const ValueKey('cover_view'),
+                          key: ValueKey('cover_view'),
                           onTap: () => setState(() => _showLyrics = true),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -666,7 +783,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                         color: AppTheme.inkPrimary
                                             .withValues(alpha: 0.12),
                                         blurRadius: 28,
-                                        offset: const Offset(0, 14),
+                                        offset: Offset(0, 14),
                                       ),
                                     ],
                                   ),
@@ -677,7 +794,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                     borderRadius: 18,
                                   ),
                                 ),
-                                const SizedBox(height: 26),
+                                SizedBox(height: 26),
                                 Row(
                                   children: [
                                     Expanded(
@@ -689,18 +806,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                             track.title,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 22,
                                               fontWeight: FontWeight.w700,
                                               color: AppTheme.inkPrimary,
                                             ),
                                           ),
-                                          const SizedBox(height: 4),
+                                          SizedBox(height: 4),
                                           Text(
                                             '${track.artist} · ${track.album}',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 14,
                                               color: AppTheme.inkSecondary,
                                             ),
@@ -711,14 +828,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                     IconButton(
                                       tooltip: '刮削当前曲目',
                                       icon: _scrapingCurrent
-                                          ? const SizedBox(
+                                          ? SizedBox(
                                               width: 18,
                                               height: 18,
                                               child: CircularProgressIndicator(
                                                 strokeWidth: 2,
                                               ),
                                             )
-                                          : const Icon(
+                                          : Icon(
                                               Icons.auto_fix_high_rounded,
                                               color: AppTheme.jadeTeal,
                                             ),
@@ -748,7 +865,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 14),
+                                SizedBox(height: 14),
                                 Container(
                                   width: double.infinity,
                                   padding: const EdgeInsets.symmetric(
@@ -781,7 +898,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                       ),
                                       if (style.showTranslation &&
                                           previewLine?.translation != null) ...[
-                                        const SizedBox(height: 3),
+                                        SizedBox(height: 3),
                                         Text(
                                           previewLine!.translation!,
                                           maxLines: 1,
@@ -811,7 +928,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                     SliderTheme(
                       data: SliderTheme.of(context).copyWith(
                         trackHeight: 3.5,
-                        thumbShape: const RoundSliderThumbShape(
+                        thumbShape: RoundSliderThumbShape(
                           enabledThumbRadius: 6,
                         ),
                         activeTrackColor: AppTheme.cinnabarRed,
@@ -835,12 +952,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         children: [
                           Text(
                             _formatDuration(playerState.position),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               color: AppTheme.inkSecondary,
                             ),
                           ),
-                          const Spacer(),
+                          Spacer(),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
@@ -870,10 +987,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               ),
                             ),
                           ),
-                          const Spacer(),
+                          Spacer(),
                           Text(
                             _formatDuration(playerState.duration),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               color: AppTheme.inkSecondary,
                             ),
@@ -881,7 +998,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -895,7 +1012,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         IconButton(
                           color: AppTheme.inkPrimary,
                           iconSize: 36,
-                          icon: const Icon(Icons.skip_previous_rounded),
+                          icon: Icon(Icons.skip_previous_rounded),
                           onPressed: () =>
                               ref.read(playerProvider.notifier).previous(),
                         ),
@@ -910,15 +1027,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                 color: AppTheme.cinnabarRed
                                     .withValues(alpha: 0.35),
                                 blurRadius: 16,
-                                offset: const Offset(0, 6),
+                                offset: Offset(0, 6),
                               ),
                             ],
                           ),
                           child: IconButton(
                             iconSize: 36,
-                            color: const Color(0xFF0A1626),
+                            color: Color(0xFF0A1626),
                             icon: playerState.isBuffering
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 24,
                                     height: 24,
                                     child: CircularProgressIndicator(
@@ -939,13 +1056,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         IconButton(
                           color: AppTheme.inkPrimary,
                           iconSize: 36,
-                          icon: const Icon(Icons.skip_next_rounded),
+                          icon: Icon(Icons.skip_next_rounded),
                           onPressed: () =>
                               ref.read(playerProvider.notifier).next(),
                         ),
                         IconButton(
                           color: AppTheme.inkPrimary,
-                          icon: const Icon(Icons.queue_music_rounded),
+                          icon: Icon(Icons.queue_music_rounded),
                           onPressed: _showQueueSheet,
                         ),
                       ],
@@ -964,7 +1081,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
           color: active

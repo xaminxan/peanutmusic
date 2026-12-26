@@ -4,10 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 
-/// 「金水相生 · 墨海星河」通透水雾背景
-/// - 上半屏通透深邃银河夜空与淡云，清旷不压抑
-/// - 远山云气间极淡星宿太极细线环（无厚重石盘）
-/// - 可选底部左右极淡《金光神咒》三十二字竖排水雾暗纹
+/// 双风格背景容器：
+/// - 金水相生模式：通透银河夜空 + 墨海深黛蓝 + 极简星宿太极细线环 + 柔化《金光神咒》水雾暗纹
+/// - 仿宣纸模式：温润古宣纸渐变底
 class CelestialWaterBackdrop extends StatelessWidget {
   final Widget child;
   final bool showMantraWatermark;
@@ -25,6 +24,34 @@ class CelestialWaterBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (!isDark) {
+      final topPaper = accentTint != null
+          ? Color.lerp(AppTheme.paperDeep, accentTint!, 0.10)!
+          : AppTheme.paperDeep;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  topPaper,
+                  AppTheme.paperBg,
+                  AppTheme.paperSurface,
+                ],
+                stops: const [0.0, 0.45, 1.0],
+              ),
+            ),
+          ),
+          child,
+        ],
+      );
+    }
+
     final topColor = accentTint != null
         ? Color.lerp(const Color(0xFF1A3554), accentTint!, 0.14)!
         : const Color(0xFF1B3656);
@@ -32,7 +59,6 @@ class CelestialWaterBackdrop extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // 1. 通透银河夜空 -> 墨海深黛 -> 藏青水雾渐变
         DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -47,15 +73,11 @@ class CelestialWaterBackdrop extends StatelessWidget {
             ),
           ),
         ),
-
-        // 2. 极简星宿细线太极环与淡云星点
         IgnorePointer(
           child: CustomPaint(
             painter: _StarTaijiMistPainter(),
           ),
         ),
-
-        // 3. 底部左右极淡《金光神咒》竖排水雾暗纹（不干扰前景阅读）
         if (showMantraWatermark)
           IgnorePointer(
             child: Align(
@@ -73,8 +95,6 @@ class CelestialWaterBackdrop extends StatelessWidget {
               ),
             ),
           ),
-
-        // 4. 前景页面内容
         child,
       ],
     );
@@ -105,7 +125,6 @@ class CelestialWaterBackdrop extends StatelessWidget {
 class _StarTaijiMistPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    // Soft moonlit cloud glow in upper third (gives airy breathability)
     final cloudPaint = Paint()
       ..shader = RadialGradient(
         center: const Alignment(0.0, -0.62),
@@ -119,7 +138,6 @@ class _StarTaijiMistPainter extends CustomPainter {
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, cloudPaint);
 
-    // Minimalist hairline constellation Taiji ring
     final center = Offset(size.width * 0.5, size.height * 0.26);
     final radius = math.min(size.width, size.height) * 0.27;
 
@@ -135,30 +153,33 @@ class _StarTaijiMistPainter extends CustomPainter {
     canvas.drawCircle(center, radius, outerRing);
     canvas.drawCircle(center, radius * 0.86, innerRing);
 
-    // Delicate S-curve Yin-Yang divider inside inner ring
     final r = radius * 0.86;
     final sPath = Path()
       ..moveTo(center.dx, center.dy - r)
       ..arcTo(
-        Rect.fromCircle(center: Offset(center.dx, center.dy - r / 2), radius: r / 2),
+        Rect.fromCircle(
+          center: Offset(center.dx, center.dy - r / 2),
+          radius: r / 2,
+        ),
         -math.pi / 2,
         math.pi,
         false,
       )
       ..arcTo(
-        Rect.fromCircle(center: Offset(center.dx, center.dy + r / 2), radius: r / 2),
+        Rect.fromCircle(
+          center: Offset(center.dx, center.dy + r / 2),
+          radius: r / 2,
+        ),
         -math.pi / 2,
         -math.pi,
         false,
       );
     canvas.drawPath(sPath, innerRing);
 
-    // Two tiny starlight eyes
     final dotPaint = Paint()..color = AppTheme.paleGold.withValues(alpha: 0.12);
     canvas.drawCircle(Offset(center.dx, center.dy - r / 2), 2.5, dotPaint);
     canvas.drawCircle(Offset(center.dx, center.dy + r / 2), 2.5, dotPaint);
 
-    // Subtle scattered stars in the upper Milky Way sky
     final starPaint = Paint()..color = AppTheme.moonSilver.withValues(alpha: 0.22);
     const starCoords = [
       (0.12, 0.08, 1.2),

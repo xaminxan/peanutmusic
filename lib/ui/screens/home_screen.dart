@@ -23,7 +23,7 @@ class HomeScreen extends ConsumerWidget {
   void _startRandomWalk(BuildContext context, WidgetRef ref, List<Track> all) {
     if (all.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('曲库为空，请先同步 WebDAV 曲库')),
+        SnackBar(content: Text('曲库为空，请先同步 WebDAV 曲库')),
       );
       return;
     }
@@ -100,17 +100,17 @@ class HomeScreen extends ConsumerWidget {
                 fit: BoxFit.cover,
               ),
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: 10),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   '花生音乐',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
                 Text(
                   '${_greeting()} · 共 ${tracks.length} 曲',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     color: AppTheme.inkSecondary,
                   ),
@@ -121,7 +121,7 @@ class HomeScreen extends ConsumerWidget {
         ),
         actions: [
           if (library.isScanning)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(right: 16),
               child: SizedBox(
                 width: 20,
@@ -132,7 +132,7 @@ class HomeScreen extends ConsumerWidget {
           else
             IconButton(
               tooltip: '同步 WebDAV 曲库',
-              icon: const Icon(Icons.sync_rounded),
+              icon: Icon(Icons.sync_rounded),
               onPressed: () =>
                   ref.read(libraryProvider.notifier).syncFromWebDav(),
             ),
@@ -160,7 +160,7 @@ class HomeScreen extends ConsumerWidget {
                     onTap: () => _startRandomWalk(context, ref, tracks),
                   ),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: 12),
                 Expanded(
                   child: _HeroActionCard(
                     title: '常听私藏',
@@ -177,7 +177,7 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
 
             // 2. Quick Category Grid: 歌手 / 专辑 / 文件夹 / 珍藏
             Card(
@@ -221,7 +221,7 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 18),
+            SizedBox(height: 18),
 
             // 3. 最近播放 / 曲库推荐
             _SectionHeader(
@@ -229,20 +229,20 @@ class HomeScreen extends ConsumerWidget {
               actionLabel: '全部曲库',
               onAction: () => _jumpToLibrary(ref, LibraryTabFilter.all),
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: 10),
             if (displayRecent.isEmpty)
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.library_music_outlined,
                         size: 38,
                         color: AppTheme.inkSecondary,
                       ),
-                      const SizedBox(height: 8),
-                      const Text(
+                      SizedBox(height: 8),
+                      Text(
                         '曲库空空如也，先去设置连接飞牛 WebDAV 同步音乐吧',
                         textAlign: TextAlign.center,
                         style: TextStyle(
@@ -250,11 +250,11 @@ class HomeScreen extends ConsumerWidget {
                           color: AppTheme.inkSecondary,
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      SizedBox(height: 10),
                       FilledButton(
                         onPressed: () =>
                             ref.read(homeTabIndexProvider.notifier).state = 3,
-                        child: const Text('前往配置 WebDAV'),
+                        child: Text('前往配置 WebDAV'),
                       ),
                     ],
                   ),
@@ -266,7 +266,7 @@ class HomeScreen extends ConsumerWidget {
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: displayRecent.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  separatorBuilder: (_, _) => SizedBox(width: 12),
                   itemBuilder: (_, idx) {
                     final track = displayRecent[idx];
                     final active = track.id == currentTrackId;
@@ -302,7 +302,7 @@ class HomeScreen extends ConsumerWidget {
                                       ),
                                       child: Text(
                                         '${track.playCount}次',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 10,
                                           color: Colors.white,
                                         ),
@@ -311,7 +311,7 @@ class HomeScreen extends ConsumerWidget {
                                   ),
                               ],
                             ),
-                            const SizedBox(height: 6),
+                            SizedBox(height: 6),
                             Text(
                               track.title,
                               maxLines: 1,
@@ -328,7 +328,7 @@ class HomeScreen extends ConsumerWidget {
                               track.artist,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
                                 color: AppTheme.inkSecondary,
                               ),
@@ -343,19 +343,19 @@ class HomeScreen extends ConsumerWidget {
 
             // 4. 我的歌单速览
             if (playlistsState.playlists.isNotEmpty) ...[
-              const SizedBox(height: 18),
+              SizedBox(height: 18),
               _SectionHeader(
                 title: '灵枢精选歌单',
                 actionLabel: '管理歌单',
                 onAction: () => _jumpToLibrary(ref, LibraryTabFilter.playlists),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               SizedBox(
                 height: 108,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: playlistsState.playlists.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 10),
+                  separatorBuilder: (_, _) => SizedBox(width: 10),
                   itemBuilder: (_, idx) {
                     final pl = playlistsState.playlists[idx];
                     final plTracks = pl.trackIds
@@ -395,39 +395,39 @@ class HomeScreen extends ConsumerWidget {
                                   ),
                                   child: Text(
                                     pl.moodTag,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
                                       color: AppTheme.cinnabarRed,
                                     ),
                                   ),
                                 ),
-                                const Spacer(),
+                                Spacer(),
                                 Text(
                                   '${plTracks.length} 首',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     color: AppTheme.inkSecondary,
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 8),
+                            SizedBox(height: 8),
                             Text(
                               pl.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(height: 2),
+                            SizedBox(height: 2),
                             Text(
                               pl.description,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
                                 color: AppTheme.inkSecondary,
                               ),
@@ -482,7 +482,7 @@ class _HeroActionCard extends StatelessWidget {
               BoxShadow(
                 color: gradientColors.first.withValues(alpha: 0.25),
                 blurRadius: 12,
-                offset: const Offset(0, 5),
+                offset: Offset(0, 5),
               ),
             ],
           ),
@@ -492,29 +492,29 @@ class _HeroActionCard extends StatelessWidget {
               Row(
                 children: [
                   Icon(icon, color: AppTheme.paleGold, size: 24),
-                  const Spacer(),
-                  const Icon(
+                  Spacer(),
+                  Icon(
                     Icons.play_circle_fill_rounded,
                     color: AppTheme.moonSilver,
                     size: 24,
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16.5,
                   fontWeight: FontWeight.w700,
                   color: AppTheme.moonSilver,
                 ),
               ),
-              const SizedBox(height: 3),
+              SizedBox(height: 3),
               Text(
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   color: Colors.white70,
                 ),
@@ -561,10 +561,10 @@ class _CategoryShortcut extends StatelessWidget {
               ),
               child: Icon(icon, color: color, size: 23),
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: 6),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
                 color: AppTheme.inkPrimary,
@@ -572,7 +572,7 @@ class _CategoryShortcut extends StatelessWidget {
             ),
             Text(
               '$count',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 color: AppTheme.inkSecondary,
               ),
@@ -601,13 +601,13 @@ class _SectionHeader extends StatelessWidget {
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 16.5,
             fontWeight: FontWeight.w700,
             color: AppTheme.inkPrimary,
           ),
         ),
-        const Spacer(),
+        Spacer(),
         TextButton(
           onPressed: onAction,
           style: TextButton.styleFrom(
@@ -618,8 +618,8 @@ class _SectionHeader extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(actionLabel, style: const TextStyle(fontSize: 12.5)),
-              const Icon(Icons.chevron_right_rounded, size: 17),
+              Text(actionLabel, style: TextStyle(fontSize: 12.5)),
+              Icon(Icons.chevron_right_rounded, size: 17),
             ],
           ),
         ),

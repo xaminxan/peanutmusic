@@ -17,7 +17,12 @@ enum PlayRepeatMode {
 }
 
 class AudioPlayerService {
-  final AudioPlayer _player = AudioPlayer();
+  final AndroidEqualizer _equalizer = AndroidEqualizer();
+  late final AudioPlayer _player = AudioPlayer(
+    audioPipeline: AudioPipeline(
+      androidAudioEffects: [_equalizer],
+    ),
+  );
   final AudioCacheService _cacheService;
   bool _sessionReady = false;
   ConcatenatingAudioSource? _playlist;
@@ -25,6 +30,24 @@ class AudioPlayerService {
   AudioPlayerService(this._cacheService);
 
   AudioPlayer get rawPlayer => _player;
+  AndroidEqualizer get equalizer => _equalizer;
+
+  Future<void> setEqEnabled(bool enabled) async {
+    if (!Platform.isAndroid) return;
+    await _equalizer.setEnabled(enabled);
+  }
+
+  /// Apply normalized 5-band preset gains in dB (clamped to hardware min/max).
+  Future<void> applyEqPreset(List<double> gainsDb) async {
+    if (!Platform.isAndroid) return;
+    await _equalizer.setEnabled(true);
+    final params = await _equalizer.parameters;
+    final bands = params.bands;
+    for (var i = 0; i < bands.length && i < gainsDb.length; i++) {
+      final clamped = gainsDb[i].clamp(params.minDecibels, params.maxDecibels);
+      await bands[i].setGain(clamped);
+    }
+  }
 
   Stream<Duration> get positionStream => _player.positionStream;
   Stream<Duration?> get durationStream => _player.durationStream;

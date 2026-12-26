@@ -9,6 +9,7 @@ import '../models/online_source.dart';
 import '../models/subsonic_config.dart';
 import '../models/update_config.dart';
 import '../models/webdav_config.dart';
+import '../theme/app_theme.dart';
 
 class PlaybackSnapshot {
   final List<String> trackIds;
@@ -44,6 +45,7 @@ class PrefsService {
   static const _keyAiConfig = 'fn_music_ai_config';
   static const _keyUpdateConfig = 'peanut_music_update_config';
   static const _keySubsonicConfig = 'peanut_music_subsonic_config';
+  static const _keyThemeMode = 'peanut_music_theme_mode';
   static const _keyPlaybackSnapshot = 'peanut_music_playback_snapshot';
 
   // Encrypted keys stored in Android Keystore / iOS Keychain
@@ -256,5 +258,19 @@ class PrefsService {
     } catch (_) {
       return null;
     }
+  }
+
+  Future<AppThemeMode> loadThemeMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_keyThemeMode);
+    return AppThemeMode.values.firstWhere(
+      (e) => e.name == raw,
+      orElse: () => AppThemeMode.jinShui,
+    );
+  }
+
+  Future<void> saveThemeMode(AppThemeMode mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyThemeMode, mode.name);
   }
 }

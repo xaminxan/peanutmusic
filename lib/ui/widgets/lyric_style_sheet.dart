@@ -33,7 +33,7 @@ class LyricStyleSheet extends ConsumerWidget {
     final notifier = ref.read(lyricStyleProvider.notifier);
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppTheme.xuanPaperSurface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         border: Border(top: BorderSide(color: AppTheme.inkBorder)),
@@ -55,10 +55,10 @@ class LyricStyleSheet extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
               Row(
                 children: [
-                  const Text(
+                  Text(
                     '词卷墨色与字体',
                     style: TextStyle(
                       fontSize: 18,
@@ -66,31 +66,31 @@ class LyricStyleSheet extends ConsumerWidget {
                       color: AppTheme.inkPrimary,
                     ),
                   ),
-                  const Spacer(),
+                  Spacer(),
                   TextButton(
                     onPressed: notifier.reset,
-                    child: const Text('恢复古宣默认'),
+                    child: Text('恢复古宣默认'),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
 
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('高亮色随封面意境自适应'),
-                subtitle: const Text('从当前专辑封面提取主色作为高亮墨色'),
+                title: Text('高亮色随封面意境自适应'),
+                subtitle: Text('从当前专辑封面提取主色作为高亮墨色'),
                 value: style.autoAdaptCoverColor,
                 onChanged: (v) =>
                     notifier.update(style.copyWith(autoAdaptCoverColor: v)),
               ),
 
               if (!style.autoAdaptCoverColor) ...[
-                const SizedBox(height: 6),
-                const Text(
+                SizedBox(height: 6),
+                Text(
                   '高亮词句墨色',
                   style: TextStyle(color: AppTheme.inkSecondary),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 Wrap(
                   spacing: 12,
                   children: _presetActiveColors.map((hex) {
@@ -118,12 +118,12 @@ class LyricStyleSheet extends ConsumerWidget {
                 ),
               ],
 
-              const SizedBox(height: 14),
-              const Text(
+              SizedBox(height: 14),
+              Text(
                 '未唱词句淡墨色',
                 style: TextStyle(color: AppTheme.inkSecondary),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               Wrap(
                 spacing: 12,
                 children: _presetInactiveColors.map((hex) {
@@ -150,12 +150,12 @@ class LyricStyleSheet extends ConsumerWidget {
                 }).toList(),
               ),
 
-              const SizedBox(height: 18),
-              const Text(
+              SizedBox(height: 18),
+              Text(
                 '字体风格',
                 style: TextStyle(color: AppTheme.inkSecondary),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -173,14 +173,14 @@ class LyricStyleSheet extends ConsumerWidget {
                 }).toList(),
               ),
 
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               Row(
                 children: [
-                  const Text(
+                  Text(
                     '字号大小',
                     style: TextStyle(color: AppTheme.inkSecondary),
                   ),
-                  const Spacer(),
+                  Spacer(),
                   Text('${style.fontSize.toStringAsFixed(0)} px'),
                 ],
               ),
@@ -194,11 +194,11 @@ class LyricStyleSheet extends ConsumerWidget {
 
               Row(
                 children: [
-                  const Text(
+                  Text(
                     '行间距',
                     style: TextStyle(color: AppTheme.inkSecondary),
                   ),
-                  const Spacer(),
+                  Spacer(),
                   Text('${style.lineSpacing.toStringAsFixed(0)} px'),
                 ],
               ),
@@ -211,12 +211,12 @@ class LyricStyleSheet extends ConsumerWidget {
                     notifier.update(style.copyWith(lineSpacing: v)),
               ),
 
-              const SizedBox(height: 8),
-              const Text(
+              SizedBox(height: 8),
+              Text(
                 '对齐与字重',
                 style: TextStyle(color: AppTheme.inkSecondary),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
@@ -236,14 +236,14 @@ class LyricStyleSheet extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               Row(
                 children: [
-                  const Text(
+                  Text(
                     '高亮字重',
                     style: TextStyle(color: AppTheme.inkSecondary),
                   ),
-                  const Spacer(),
+                  Spacer(),
                   SegmentedButton<int>(
                     segments: const [
                       ButtonSegment(value: 0, label: Text('常规')),
@@ -257,32 +257,32 @@ class LyricStyleSheet extends ConsumerWidget {
                 ],
               ),
 
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('显示双语翻译歌词'),
+                title: Text('显示双语翻译歌词'),
                 value: style.showTranslation,
                 onChanged: (v) =>
                     notifier.update(style.copyWith(showTranslation: v)),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('当前高亮行自动放大'),
+                title: Text('当前高亮行自动放大'),
                 value: style.autoScaleActiveLine,
                 onChanged: (v) =>
                     notifier.update(style.copyWith(autoScaleActiveLine: v)),
               ),
 
-              const Divider(height: 24),
+              Divider(height: 24),
               Row(
                 children: [
-                  const Text(
+                  Text(
                     '歌词时间轴微调',
                     style: TextStyle(color: AppTheme.inkSecondary),
                   ),
-                  const Spacer(),
+                  Spacer(),
                   IconButton.outlined(
-                    icon: const Icon(Icons.remove, size: 18),
+                    icon: Icon(Icons.remove, size: 18),
                     onPressed: () => notifier.update(
                       style.copyWith(offsetMs: style.offsetMs - 500),
                     ),
@@ -291,11 +291,11 @@ class LyricStyleSheet extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: Text(
                       '${style.offsetMs >= 0 ? '+' : ''}${(style.offsetMs / 1000).toStringAsFixed(1)}s',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
                   IconButton.outlined(
-                    icon: const Icon(Icons.add, size: 18),
+                    icon: Icon(Icons.add, size: 18),
                     onPressed: () => notifier.update(
                       style.copyWith(offsetMs: style.offsetMs + 500),
                     ),

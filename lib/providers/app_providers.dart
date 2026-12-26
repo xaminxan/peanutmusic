@@ -84,6 +84,9 @@ final initialUpdateConfigProvider = Provider<UpdateConfig>(
 final initialSubsonicConfigProvider = Provider<SubsonicConfig>(
   (_) => const SubsonicConfig(),
 );
+final initialThemeModeProvider = Provider<AppThemeMode>(
+  (_) => AppThemeMode.jinShui,
+);
 
 class UpdateConfigNotifier extends StateNotifier<UpdateConfig> {
   final PrefsService _prefs;
@@ -118,6 +121,25 @@ final subsonicConfigProvider =
   (ref) => SubsonicConfigNotifier(
     ref.read(prefsServiceProvider),
     ref.read(initialSubsonicConfigProvider),
+  ),
+);
+
+class ThemeModeNotifier extends StateNotifier<AppThemeMode> {
+  final PrefsService _prefs;
+  ThemeModeNotifier(this._prefs, super.initial);
+
+  Future<void> setMode(AppThemeMode mode) async {
+    AppTheme.applySystemUi(mode);
+    state = mode;
+    await _prefs.saveThemeMode(mode);
+  }
+}
+
+final themeModeProvider =
+    StateNotifierProvider<ThemeModeNotifier, AppThemeMode>(
+  (ref) => ThemeModeNotifier(
+    ref.read(prefsServiceProvider),
+    ref.read(initialThemeModeProvider),
   ),
 );
 
@@ -483,7 +505,7 @@ class PlayerControllerState {
     this.duration = Duration.zero,
     this.lyrics = const LyricDocument(),
     this.isLoadingLyrics = false,
-    this.coverAccentColor = AppTheme.cinnabarRed,
+    this.coverAccentColor = AppTheme.celestialBlue,
     this.playbackSpeed = 1.0,
     this.sleepTimerRemaining,
     this.stopAfterCurrentTrack = false,

@@ -41,9 +41,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _checkingUpdate = false;
   bool _backingUp = false;
   AudioCacheStats _cacheStats =
-      const AudioCacheStats(fileCount: 0, totalBytes: 0);
+      AudioCacheStats(fileCount: 0, totalBytes: 0);
   AppVersionInfo _currentVersion =
-      const AppVersionInfo(versionName: '1.4.1', buildNumber: 11);
+      AppVersionInfo(versionName: '1.4.2', buildNumber: 12);
   bool _obscurePassword = true;
   bool _obscureAiKey = true;
   String? _lastConnectionReport;
@@ -88,7 +88,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await _loadCacheStats();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('边听边缓存已清空')),
+        SnackBar(content: Text('边听边缓存已清空')),
       );
     }
   }
@@ -182,7 +182,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (res.ok && syncAfter) {
         ref.read(libraryProvider.notifier).syncFromWebDav();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('连接成功，已开始扫描 WebDAV 曲库')),
+          SnackBar(content: Text('连接成功，已开始扫描 WebDAV 曲库')),
         );
       }
     }
@@ -193,7 +193,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final cfg = _buildWebDavConfig(current);
     if (!cfg.isValid) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先填写 WebDAV 服务器地址与账号密码')),
+        SnackBar(content: Text('请先填写 WebDAV 服务器地址与账号密码')),
       );
       return;
     }
@@ -203,7 +203,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppTheme.xuanPaperSurface,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) => StatefulBuilder(
@@ -221,7 +221,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           '选择目录：$currentDir',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15.5,
                             fontWeight: FontWeight.w700,
                           ),
@@ -232,12 +232,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           _rootCtrl.text = currentDir;
                           Navigator.pop(ctx);
                         },
-                        child: const Text('选定此目录'),
+                        child: Text('选定此目录'),
                       ),
                     ],
                   ),
                 ),
-                const Divider(height: 1),
+                Divider(height: 1),
                 Expanded(
                   child: FutureBuilder(
                     future: ref
@@ -245,7 +245,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         .listSubDirectories(cfg, currentDir),
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator());
+                        return Center(child: CircularProgressIndicator());
                       }
                       if (snapshot.hasError) {
                         return Center(
@@ -255,27 +255,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               '无法列出目录：${snapshot.error}',
                               textAlign: TextAlign.center,
                               style:
-                                  const TextStyle(color: AppTheme.cinnabarRed),
+                                  TextStyle(color: AppTheme.cinnabarRed),
                             ),
                           ),
                         );
                       }
                       final dirs = snapshot.data ?? const [];
                       if (dirs.isEmpty) {
-                        return const Center(child: Text('此目录下无子文件夹'));
+                        return Center(child: Text('此目录下无子文件夹'));
                       }
                       return ListView.builder(
                         itemCount: dirs.length,
                         itemBuilder: (_, i) {
                           final entry = dirs[i];
                           return ListTile(
-                            leading: const Icon(
+                            leading: Icon(
                               Icons.folder_rounded,
                               color: AppTheme.antiqueGold,
                             ),
                             title: Text(entry.name),
                             subtitle: Text(entry.path),
-                            trailing: const Icon(Icons.chevron_right_rounded),
+                            trailing: Icon(Icons.chevron_right_rounded),
                             onTap: () {
                               setSheetState(() => currentDir = entry.path);
                             },
@@ -298,7 +298,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final aiCfg = ref.read(aiConfigProvider);
     if (!aiCfg.isReady) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先在下方开启并配置「灵枢 AI」API Key')),
+        SnackBar(content: Text('请先在下方开启并配置「灵枢 AI」API Key')),
       );
       return;
     }
@@ -317,12 +317,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: AppTheme.xuanPaperCard,
-          title: const Text('灵枢 AI · 连接排障建议'),
+          title: Text('灵枢 AI · 连接排障建议'),
           content: SingleChildScrollView(child: Text(advice)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('知悉'),
+              child: Text('知悉'),
             ),
           ],
         ),
@@ -343,7 +343,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await ref.read(aiConfigProvider.notifier).save(_buildAiConfig(current));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('灵枢 AI 配置已保存')),
+        SnackBar(content: Text('灵枢 AI 配置已保存')),
       );
     }
   }
@@ -423,17 +423,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           backgroundColor: AppTheme.xuanPaperCard,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: AppTheme.antiqueGold, width: 1.2),
+            side: BorderSide(color: AppTheme.antiqueGold, width: 1.2),
           ),
           title: Row(
             children: [
-              const Icon(Icons.system_update_rounded,
+              Icon(Icons.system_update_rounded,
                   color: AppTheme.cinnabarRed),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               Expanded(
                 child: Text(
                   '发现新版 v${release.version}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
                   ),
@@ -449,28 +449,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 release.buildNumber > 0
                     ? '当前版本：${res.current.display}\n最新构建：build ${release.buildNumber}'
                     : '当前版本：${res.current.display}\n最新版本：v${release.version}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   color: AppTheme.inkSecondary,
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               Text(
                 release.notes,
-                style: const TextStyle(fontSize: 14, height: 1.55),
+                style: TextStyle(fontSize: 14, height: 1.55),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
               if (downloading) ...[
                 LinearProgressIndicator(
                   value: progress > 0 ? progress : null,
                   minHeight: 6,
                   borderRadius: BorderRadius.circular(6),
                 ),
-                const SizedBox(height: 6),
+                SizedBox(height: 6),
               ],
               Text(
                 statusText,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   color: AppTheme.jadeTeal,
                 ),
@@ -481,7 +481,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             if (!downloading)
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('稍后再说'),
+                child: Text('稍后再说'),
               ),
             FilledButton(
               onPressed: downloading
@@ -540,21 +540,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.xuanPaperCard,
-        title: const Text('添加自定义在线音源'),
+        title: Text('添加自定义在线音源'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: nameCtrl,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: '音源名称',
                 hintText: '如：我的自建音乐 API',
               ),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             TextField(
               controller: urlCtrl,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: '搜索接口模板（含 {keyword}）',
                 hintText: 'https://example.com/api/search?q={keyword}',
               ),
@@ -564,7 +564,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text('取消'),
           ),
           FilledButton(
             onPressed: () {
@@ -580,7 +580,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   );
               Navigator.pop(ctx);
             },
-            child: const Text('添加'),
+            child: Text('添加'),
           ),
         ],
       ),
@@ -595,12 +595,74 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final sources = ref.watch(onlineSourcesProvider);
     final updateConfig = ref.watch(updateConfigProvider);
     final subsonicConfig = ref.watch(subsonicConfigProvider);
+    final themeMode = ref.watch(themeModeProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('连接与灵枢设置')),
+      appBar: AppBar(title: Text('连接与灵枢设置')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
         children: [
+          // 0. Theme Style Customizer Card
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.palette_rounded, color: AppTheme.antiqueGold),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '界面风格自定义',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    '支持在「金水相生 · 墨海星河」与「仿宣纸 · 古韵雅集」两套主题间一键切换。',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.inkSecondary,
+                      height: 1.45,
+                    ),
+                  ),
+                  SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<AppThemeMode>(
+                      segments: const [
+                        ButtonSegment(
+                          value: AppThemeMode.jinShui,
+                          label: Text('金水相生'),
+                          icon: Icon(Icons.water_drop_outlined, size: 16),
+                        ),
+                        ButtonSegment(
+                          value: AppThemeMode.xuanPaper,
+                          label: Text('仿宣纸'),
+                          icon: Icon(Icons.menu_book_outlined, size: 16),
+                        ),
+                      ],
+                      selected: {themeMode},
+                      onSelectionChanged: (sel) {
+                        ref.read(themeModeProvider.notifier).setMode(sel.first);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SizedBox(height: 12),
+
           // 1. WebDAV Card
           Card(
             child: Padding(
@@ -608,7 +670,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
                       Icon(Icons.dns_rounded, color: AppTheme.cinnabarRed),
                       SizedBox(width: 8),
@@ -625,40 +687,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  SizedBox(height: 14),
                   TextField(
                     controller: _urlCtrl,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'WebDAV 服务器地址',
                       hintText: 'http://192.168.1.100:5005 或反代域名',
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         child: TextField(
                           controller: _rootCtrl,
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             labelText: '音乐根目录路径',
                             hintText: '/Music 或 /',
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      SizedBox(width: 8),
                       OutlinedButton.icon(
                         onPressed: _browseWebDavDirectory,
-                        icon: const Icon(Icons.folder_open_rounded, size: 18),
-                        label: const Text('浏览'),
+                        icon: Icon(Icons.folder_open_rounded, size: 18),
+                        label: Text('浏览'),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  SizedBox(height: 10),
                   TextField(
                     controller: _userCtrl,
-                    decoration: const InputDecoration(labelText: '用户名'),
+                    decoration: InputDecoration(labelText: '用户名'),
                   ),
-                  const SizedBox(height: 10),
+                  SizedBox(height: 10),
                   TextField(
                     controller: _passCtrl,
                     obscureText: _obscurePassword,
@@ -678,7 +740,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text(
+                    title: Text(
                       '允许自签名 HTTPS 证书',
                       style: TextStyle(fontSize: 14),
                     ),
@@ -697,19 +759,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           child: Text(_testing ? '测试中...' : '测试连接'),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      SizedBox(width: 10),
                       Expanded(
                         child: FilledButton(
                           onPressed: _testing
                               ? null
                               : () => _testAndSave(syncAfter: true),
-                          child: const Text('保存并扫描'),
+                          child: Text('保存并扫描'),
                         ),
                       ),
                     ],
                   ),
                   if (_lastConnectionReport != null) ...[
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
@@ -738,12 +800,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ),
                           ),
                           if (!_lastConnectionOk) ...[
-                            const SizedBox(height: 8),
+                            SizedBox(height: 8),
                             TextButton.icon(
                               onPressed: _diagnosingAi
                                   ? null
                                   : _aiDiagnoseConnection,
-                              icon: const Icon(Icons.auto_awesome, size: 16),
+                              icon: Icon(Icons.auto_awesome, size: 16),
                               label: Text(
                                 _diagnosingAi ? 'AI 正在诊断...' : '让灵枢 AI 诊断此报错',
                               ),
@@ -757,7 +819,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
 
           // 1b. Subsonic / Navidrome Music Server Card
           Card(
@@ -768,12 +830,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.library_music_rounded,
                         color: AppTheme.jadeTeal,
                       ),
-                      const SizedBox(width: 8),
-                      const Expanded(
+                      SizedBox(width: 8),
+                      Expanded(
                         child: Text(
                           'Subsonic / Navidrome',
                           maxLines: 1,
@@ -784,7 +846,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      SizedBox(width: 8),
                       Switch(
                         value: subsonicConfig.enabled,
                         onChanged: (v) => ref
@@ -796,7 +858,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ],
                   ),
-                  const Text(
+                  Text(
                     '兼容飞牛 NAS 部署的 Navidrome / Subsonic 音乐服务端，秒级拉取万首曲库并支持移动端转码省流量。',
                     style: TextStyle(
                       fontSize: 12.5,
@@ -805,29 +867,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ),
                   if (subsonicConfig.enabled) ...[
-                    const SizedBox(height: 10),
+                    SizedBox(height: 10),
                     TextField(
                       controller: _subUrlCtrl,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: '服务端地址',
                         hintText: 'http://192.168.1.100:4533',
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    SizedBox(height: 10),
                     TextField(
                       controller: _subUserCtrl,
-                      decoration: const InputDecoration(labelText: '用户名'),
+                      decoration: InputDecoration(labelText: '用户名'),
                     ),
-                    const SizedBox(height: 10),
+                    SizedBox(height: 10),
                     TextField(
                       controller: _subPassCtrl,
                       obscureText: true,
-                      decoration: const InputDecoration(labelText: '密码（Keystore 加密存储）'),
+                      decoration: InputDecoration(labelText: '密码（Keystore 加密存储）'),
                     ),
-                    const SizedBox(height: 10),
+                    SizedBox(height: 10),
                     DropdownButtonFormField<String>(
                       initialValue: subsonicConfig.transcodePreset,
-                      decoration: const InputDecoration(labelText: '移动端播放音质 / 转码'),
+                      decoration: InputDecoration(labelText: '移动端播放音质 / 转码'),
                       items: const [
                         DropdownMenuItem(value: 'raw', child: Text('原音直出（无损 FLAC/原文件）')),
                         DropdownMenuItem(value: 'mp3_320', child: Text('MP3 320 kbps（高品质省流）')),
@@ -842,7 +904,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             );
                       },
                     ),
-                    const SizedBox(height: 10),
+                    SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
@@ -852,13 +914,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             child: Text(_testingSubsonic ? '测试中...' : '测试连接'),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        SizedBox(width: 10),
                         Expanded(
                           child: FilledButton(
                             onPressed: _testingSubsonic
                                 ? null
                                 : () => _testSubsonic(syncAfter: true),
-                            child: const Text('保存并同步'),
+                            child: Text('保存并同步'),
                           ),
                         ),
                       ],
@@ -868,7 +930,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
 
           // 2. 灵枢 AI · Skill Engine Card
           Card(
@@ -879,12 +941,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.auto_awesome_rounded,
                         color: AppTheme.antiqueGold,
                       ),
-                      const SizedBox(width: 8),
-                      const Expanded(
+                      SizedBox(width: 8),
+                      Expanded(
                         child: Text(
                           '灵枢 AI · 乐律 Skill',
                           maxLines: 1,
@@ -895,7 +957,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      SizedBox(width: 8),
                       Switch(
                         value: aiConfig.enabled,
                         onChanged: (v) => ref
@@ -904,7 +966,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ],
                   ),
-                  const Text(
+                  Text(
                     '接入 OpenAI 兼容大模型，赋能智能洗名刮削、外语歌词信达雅翻译、玄学卦象乐评与 WebDAV 排障。',
                     style: TextStyle(
                       fontSize: 12.5,
@@ -913,34 +975,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ),
                   if (aiConfig.enabled) ...[
-                    const SizedBox(height: 10),
+                    SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
                       children: [
                         ActionChip(
-                          label: const Text('DeepSeek'),
+                          label: Text('DeepSeek'),
                           onPressed: () => _applyAiPreset(
                             'https://api.deepseek.com/v1',
                             'deepseek-chat',
                           ),
                         ),
                         ActionChip(
-                          label: const Text('通义千问'),
+                          label: Text('通义千问'),
                           onPressed: () => _applyAiPreset(
                             'https://dashscope.aliyuncs.com/compatible-mode/v1',
                             'qwen-plus',
                           ),
                         ),
                         ActionChip(
-                          label: const Text('OpenAI'),
+                          label: Text('OpenAI'),
                           onPressed: () => _applyAiPreset(
                             'https://api.openai.com/v1',
                             'gpt-4o-mini',
                           ),
                         ),
                         ActionChip(
-                          label: const Text('本地 Ollama'),
+                          label: Text('本地 Ollama'),
                           onPressed: () => _applyAiPreset(
                             'http://192.168.1.100:11434/v1',
                             'qwen2.5:7b',
@@ -948,21 +1010,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    SizedBox(height: 10),
                     TextField(
                       controller: _aiBaseUrlCtrl,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'API Base URL',
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    SizedBox(height: 10),
                     TextField(
                       controller: _aiModelCtrl,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: '模型名称 (Model)',
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    SizedBox(height: 10),
                     TextField(
                       controller: _aiKeyCtrl,
                       obscureText: _obscureAiKey,
@@ -979,11 +1041,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    SizedBox(height: 8),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('刮削时启用 AI 洗名 Skill'),
-                      subtitle: const Text('自动提炼杂乱文件名中的标准歌名/歌手'),
+                      title: Text('刮削时启用 AI 洗名 Skill'),
+                      subtitle: Text('自动提炼杂乱文件名中的标准歌名/歌手'),
                       value: aiConfig.useAiForScraping,
                       onChanged: (v) => ref.read(aiConfigProvider.notifier).save(
                             _buildAiConfig(aiConfig)
@@ -992,8 +1054,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('刮削外语歌词时自动 AI 翻译'),
-                      subtitle: const Text('保持时间戳不变，追加雅致中文译文'),
+                      title: Text('刮削外语歌词时自动 AI 翻译'),
+                      subtitle: Text('保持时间戳不变，追加雅致中文译文'),
                       value: aiConfig.autoTranslateForeignLyrics,
                       onChanged: (v) => ref.read(aiConfigProvider.notifier).save(
                             _buildAiConfig(aiConfig)
@@ -1004,7 +1066,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       width: double.infinity,
                       child: FilledButton(
                         onPressed: _saveAiConfig,
-                        child: const Text('保存灵枢 AI 配置'),
+                        child: Text('保存灵枢 AI 配置'),
                       ),
                     ),
                   ],
@@ -1012,48 +1074,48 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
 
           // 3. Lyrics Appearance
           Card(
             child: ListTile(
               leading:
-                  const Icon(Icons.lyrics_rounded, color: AppTheme.cinnabarRed),
-              title: const Text('词卷墨色、字体与自动适配'),
+                  Icon(Icons.lyrics_rounded, color: AppTheme.cinnabarRed),
+              title: Text('词卷墨色、字体与自动适配'),
               subtitle: Text(
                 '${style.fontPreset.label} · ${style.fontSize.toStringAsFixed(0)}px · '
                 '${style.autoAdaptCoverColor ? "封面随色" : "古宣朱砂/墨色"}',
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: Icon(Icons.chevron_right_rounded),
               onTap: () {
                 showModalBottomSheet<void>(
                   context: context,
                   isScrollControlled: true,
                   backgroundColor: Colors.transparent,
-                  builder: (_) => const LyricStyleSheet(),
+                  builder: (_) => LyricStyleSheet(),
                 );
               },
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
 
           // 4. Sidecar & Upload Policies
           Card(
             child: Column(
               children: [
                 SwitchListTile(
-                  title: const Text('刮削结果自动写回 WebDAV'),
-                  subtitle: const Text('以 .lrc / .info.json 旁挂保存，不改动音频本体'),
+                  title: Text('刮削结果自动写回 WebDAV'),
+                  subtitle: Text('以 .lrc / .info.json 旁挂保存，不改动音频本体'),
                   value: config.autoWriteSidecarOnScrape,
                   onChanged: (v) => ref.read(webDavConfigProvider.notifier).save(
                         _buildWebDavConfig(config)
                             .copyWith(autoWriteSidecarOnScrape: v),
                       ),
                 ),
-                const Divider(height: 1),
+                Divider(height: 1),
                 SwitchListTile(
-                  title: const Text('在线下载自动回传 WebDAV'),
-                  subtitle: const Text('下载完成后自动上传至音乐目录的 Downloads 文件夹'),
+                  title: Text('在线下载自动回传 WebDAV'),
+                  subtitle: Text('下载完成后自动上传至音乐目录的 Downloads 文件夹'),
                   value: config.autoUploadDownloads,
                   onChanged: (v) => ref.read(webDavConfigProvider.notifier).save(
                         _buildWebDavConfig(config)
@@ -1063,24 +1125,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
 
           // 5. Plugin-style Online Sources
           Card(
             child: Column(
               children: [
                 ListTile(
-                  title: const Text(
+                  title: Text(
                     '在线音源管理（插件化）',
                     style: TextStyle(fontWeight: FontWeight.w700),
                   ),
                   trailing: TextButton.icon(
                     onPressed: _showAddSourceDialog,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('添加'),
+                    icon: Icon(Icons.add_rounded, size: 18),
+                    label: Text('添加'),
                   ),
                 ),
-                const Divider(height: 1),
+                Divider(height: 1),
                 ...sources.map(
                   (src) => SwitchListTile(
                     title: Text(src.name),
@@ -1088,7 +1150,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       src.searchUrlTemplate,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11.5),
+                      style: TextStyle(fontSize: 11.5),
                     ),
                     value: src.enabled,
                     onChanged: (_) => ref
@@ -1099,7 +1161,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
 
           // 6. Cache & Cloud Backup Card
           Card(
@@ -1108,7 +1170,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
                       Icon(Icons.cloud_sync_rounded, color: AppTheme.jadeTeal),
                       SizedBox(width: 8),
@@ -1125,13 +1187,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(
                         child: Text(
                           'LRU 音频缓存：${_cacheStats.fileCount} 首 · ${_cacheStats.formattedSize}（上限 1 GB）',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             color: AppTheme.inkSecondary,
                           ),
@@ -1141,11 +1203,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         onPressed: _cacheStats.fileCount == 0
                             ? null
                             : _clearAudioCache,
-                        child: const Text('清理缓存'),
+                        child: Text('清理缓存'),
                       ),
                     ],
                   ),
-                  const Text(
+                  Text(
                     '将收藏、听歌习惯、歌单与歌词样式备份至 WebDAV（/PeanutBackup），换机或重装一键恢复，不含任何密码。',
                     style: TextStyle(
                       fontSize: 12,
@@ -1153,22 +1215,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       height: 1.45,
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: _backingUp ? null : _backupToWebDav,
-                          icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                          label: const Text('备份到 NAS'),
+                          icon: Icon(Icons.cloud_upload_outlined, size: 18),
+                          label: Text('备份到 NAS'),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      SizedBox(width: 10),
                       Expanded(
                         child: FilledButton.icon(
                           onPressed: _backingUp ? null : _restoreFromWebDav,
-                          icon: const Icon(Icons.cloud_download_outlined, size: 18),
-                          label: const Text('从 NAS 恢复'),
+                          icon: Icon(Icons.cloud_download_outlined, size: 18),
+                          label: Text('从 NAS 恢复'),
                         ),
                       ),
                     ],
@@ -1177,7 +1239,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
 
           // 7. In-App Direct Updater Card
           Card(
@@ -1188,12 +1250,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.system_update_rounded,
                         color: AppTheme.cinnabarRed,
                       ),
-                      const SizedBox(width: 8),
-                      const Expanded(
+                      SizedBox(width: 8),
+                      Expanded(
                         child: Text(
                           '应用内直接更新',
                           maxLines: 1,
@@ -1204,18 +1266,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      SizedBox(width: 8),
                       Text(
                         _currentVersion.display,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           color: AppTheme.inkSecondary,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
+                  SizedBox(height: 6),
+                  Text(
                     '无需跳转浏览器或手动去服务器下载，点击检查更新即可在 App 内下载并直接拉起系统安装升级。',
                     style: TextStyle(
                       fontSize: 12.5,
@@ -1223,7 +1285,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       height: 1.45,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
                     child: SegmentedButton<UpdateSourceType>(
@@ -1250,11 +1312,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       },
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  SizedBox(height: 10),
                   if (updateConfig.sourceType == UpdateSourceType.github)
                     TextField(
                       controller: _updateGithubRepoCtrl,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'GitHub 仓库 (owner/repo)',
                         hintText: 'xaminxan/peanutmusic',
                         helperText: '自动拉取最新 Release 中的 APK 直接安装',
@@ -1263,7 +1325,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   else if (updateConfig.sourceType == UpdateSourceType.webDav)
                     TextField(
                       controller: _updateDirCtrl,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'WebDAV 更新目录',
                         hintText: '/Updates',
                         helperText: '在该目录放置 version.json 与 app-release.apk',
@@ -1272,19 +1334,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   else
                     TextField(
                       controller: _updateUrlCtrl,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: '更新清单 version.json 地址',
                         hintText: 'https://example.com/peanut/version.json',
                       ),
                     ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
                       onPressed:
                           _checkingUpdate ? null : _checkAndPromptUpdate,
                       icon: _checkingUpdate
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 16,
                               height: 16,
                               child: CircularProgressIndicator(
@@ -1292,7 +1354,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Icon(Icons.refresh_rounded),
+                          : Icon(Icons.refresh_rounded),
                       label: Text(_checkingUpdate ? '正在检查新版本...' : '检查并直接更新'),
                     ),
                   ),

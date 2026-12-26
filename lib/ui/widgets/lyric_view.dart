@@ -42,7 +42,7 @@ class _LyricViewState extends ConsumerState<LyricView> {
       Scrollable.ensureVisible(
         ctx,
         alignment: 0.38,
-        duration: const Duration(milliseconds: 420),
+        duration: Duration(milliseconds: 420),
         curve: Curves.easeOutCubic,
       );
     }
@@ -78,7 +78,7 @@ class _LyricViewState extends ConsumerState<LyricView> {
     final doc = playerState.lyrics;
 
     if (playerState.isLoadingLyrics) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -103,18 +103,18 @@ class _LyricViewState extends ConsumerState<LyricView> {
               size: 46,
               color: AppTheme.inkSecondary.withValues(alpha: 0.55),
             ),
-            const SizedBox(height: 12),
-            const Text(
+            SizedBox(height: 12),
+            Text(
               '暂未寻得本地或旁挂词卷',
               style: TextStyle(fontSize: 16, color: AppTheme.inkSecondary),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             FilledButton.tonalIcon(
               onPressed: () => ref
                   .read(playerProvider.notifier)
                   .reloadCurrentLyrics(forceOnline: true),
-              icon: const Icon(Icons.auto_awesome_rounded),
-              label: const Text('在线自动适配歌词'),
+              icon: Icon(Icons.auto_awesome_rounded),
+              label: Text('在线自动适配歌词'),
             ),
           ],
         ),
@@ -157,33 +157,33 @@ class _LyricViewState extends ConsumerState<LyricView> {
                     doc.sourceLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11.5,
                       color: AppTheme.inkSecondary,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              SizedBox(width: 6),
               if (aiConfig.isReady)
                 TextButton.icon(
                   onPressed: _translating ? null : _triggerAiTranslate,
                   icon: _translating
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 14,
                           height: 14,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.translate_rounded, size: 16),
-                  label: const Text('AI 译注'),
+                      : Icon(Icons.translate_rounded, size: 16),
+                  label: Text('AI 译注'),
                   style: TextButton.styleFrom(
                     foregroundColor: AppTheme.jadeTeal,
                   ),
                 ),
               TextButton.icon(
                 onPressed: widget.onOpenStyleSettings,
-                icon: const Icon(Icons.palette_outlined, size: 17),
-                label: const Text('墨色与字体'),
+                icon: Icon(Icons.palette_outlined, size: 17),
+                label: Text('墨色与字体'),
                 style: TextButton.styleFrom(
                   foregroundColor: AppTheme.inkPrimary,
                 ),
@@ -196,13 +196,13 @@ class _LyricViewState extends ConsumerState<LyricView> {
             onNotification: (notification) {
               _userDragging = true;
               _resumeAutoScrollTimer?.cancel();
-              _resumeAutoScrollTimer = Timer(const Duration(seconds: 3), () {
+              _resumeAutoScrollTimer = Timer(Duration(seconds: 3), () {
                 if (mounted) _userDragging = false;
               });
               return false;
             },
             child: ShaderMask(
-              shaderCallback: (rect) => const LinearGradient(
+              shaderCallback: (rect) => LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
@@ -242,7 +242,7 @@ class _LyricViewState extends ConsumerState<LyricView> {
                             style.alignPreset.crossAxisAlignment,
                         children: [
                           AnimatedDefaultTextStyle(
-                            duration: const Duration(milliseconds: 240),
+                            duration: Duration(milliseconds: 240),
                             curve: Curves.easeOut,
                             style: TextStyle(
                               fontFamily: style.fontPreset.fontFamily,
@@ -263,7 +263,7 @@ class _LyricViewState extends ConsumerState<LyricView> {
                           if (style.showTranslation &&
                               line.translation != null &&
                               line.translation!.isNotEmpty) ...[
-                            const SizedBox(height: 4),
+                            SizedBox(height: 4),
                             Text(
                               line.translation!,
                               textAlign: style.alignPreset.textAlign,
