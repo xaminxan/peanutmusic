@@ -315,79 +315,106 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   }
 
   void _showQueueSheet() {
-    final playerState = ref.read(playerProvider);
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppTheme.xuanPaperSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
-              child: Row(
+      builder: (ctx) => Consumer(
+        builder: (ctx, sheetRef, _) {
+          final playerState = sheetRef.watch(playerProvider);
+          return SafeArea(
+            child: SizedBox(
+              height: 460,
+              child: Column(
                 children: [
-                  Text(
-                    '当前曲单 (${playerState.queue.length})',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.inkPrimary,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 16, 10),
+                    child: Row(
+                      children: [
+                        Text(
+                          '当前曲单 (${playerState.queue.length})',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.inkPrimary,
+                          ),
+                        ),
+                        const Spacer(),
+                        const Text(
+                          '长按拖拽排序',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppTheme.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Expanded(
+                    child: ReorderableListView.builder(
+                      itemCount: playerState.queue.length,
+                      onReorderItem: (oldIndex, newIndex) {
+                        sheetRef
+                            .read(playerProvider.notifier)
+                            .reorderQueue(oldIndex, newIndex);
+                      },
+                      itemBuilder: (_, i) {
+                        final item = playerState.queue[i];
+                        final active = i == playerState.currentIndex;
+                        return ListTile(
+                          key: ValueKey('${item.id}_$i'),
+                          dense: true,
+                          leading: Icon(
+                            active
+                                ? Icons.equalizer_rounded
+                                : Icons.drag_handle_rounded,
+                            color: active
+                                ? AppTheme.cinnabarRed
+                                : AppTheme.inkSecondary,
+                          ),
+                          title: Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: active
+                                  ? AppTheme.cinnabarRed
+                                  : AppTheme.inkPrimary,
+                              fontWeight:
+                                  active ? FontWeight.w700 : FontWeight.normal,
+                            ),
+                          ),
+                          subtitle: Text(
+                            item.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: IconButton(
+                            tooltip: '从队列移除',
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () => sheetRef
+                                .read(playerProvider.notifier)
+                                .removeFromQueue(i),
+                          ),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            sheetRef
+                                .read(playerProvider.notifier)
+                                .playQueue(playerState.queue, i);
+                          },
+                        );
+                      },
                     ),
                   ),
                 ],
               ),
             ),
-            const Divider(height: 1),
-            Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: playerState.queue.length,
-                itemBuilder: (_, i) {
-                  final item = playerState.queue[i];
-                  final active = i == playerState.currentIndex;
-                  return ListTile(
-                    dense: true,
-                    leading: Icon(
-                      active
-                          ? Icons.equalizer_rounded
-                          : Icons.music_note_rounded,
-                      color: active
-                          ? AppTheme.cinnabarRed
-                          : AppTheme.inkSecondary,
-                    ),
-                    title: Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: active
-                            ? AppTheme.cinnabarRed
-                            : AppTheme.inkPrimary,
-                        fontWeight:
-                            active ? FontWeight.w700 : FontWeight.normal,
-                      ),
-                    ),
-                    subtitle: Text(
-                      item.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      ref
-                          .read(playerProvider.notifier)
-                          .playQueue(playerState.queue, i);
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

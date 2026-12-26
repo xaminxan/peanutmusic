@@ -17,7 +17,9 @@ import '../core/storage/db_helper.dart';
 import '../core/storage/prefs_service.dart';
 import '../core/theme/app_theme.dart';
 import '../services/ai_skill_service.dart';
+import '../services/audio_cache_service.dart';
 import '../services/audio_player_service.dart';
+import '../services/backup_service.dart';
 import '../services/download_service.dart';
 import '../services/lyric_service.dart';
 import '../services/scraper_service.dart';
@@ -30,6 +32,13 @@ final prefsServiceProvider = Provider((ref) => PrefsService());
 final webDavServiceProvider = Provider((ref) => WebDavService());
 final aiSkillServiceProvider = Provider((ref) => AiSkillService());
 final updateServiceProvider = Provider((ref) => UpdateService());
+final audioCacheServiceProvider = Provider((ref) => AudioCacheService());
+final backupServiceProvider = Provider(
+  (ref) => BackupService(
+    ref.read(webDavServiceProvider),
+    ref.read(prefsServiceProvider),
+  ),
+);
 final lyricServiceProvider =
     Provider((ref) => LyricService(ref.read(webDavServiceProvider)));
 final scraperServiceProvider = Provider(
@@ -46,7 +55,7 @@ final downloadServiceProvider = Provider(
   ),
 );
 final audioPlayerServiceProvider = Provider((ref) {
-  final service = AudioPlayerService();
+  final service = AudioPlayerService(ref.read(audioCacheServiceProvider));
   ref.onDispose(service.dispose);
   return service;
 });
@@ -250,11 +259,17 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     );
     try {
       final existing = {for (final t in state.tracks) t.id: t};
+      final seenIds = <String>{};
+      var addedCount = 0;
 
       List<Track> mergeBatch(List<Track> batch) {
         return batch.map((t) {
+          seenIds.add(t.id);
           final old = existing[t.id];
-          if (old == null) return t;
+          if (old == null) {
+            addedCount++;
+            return t;
+          }
           return t.copyWith(
             isFavorite: old.isFavorite,
             localAudioPath: old.localAudioPath,
@@ -284,11 +299,27 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
         },
       );
 
+      // Incremental cleanup: remove remote-only tracks deleted from WebDAV
+      var removedCount = 0;
+      if (seenIds.isNotEmpty) {
+        final staleIds = existing.values
+            .where((t) => !t.isDownloaded && !seenIds.contains(t.id))
+            .map((t) => t.id)
+            .toList();
+        if (staleIds.isNotEmpty) {
+          await DbHelper.instance.deleteTracksByIds(staleIds);
+          removedCount = staleIds.length;
+        }
+      }
+
       final fresh = await DbHelper.instance.getAllTracks();
+      final delta = (addedCount > 0 || removedCount > 0)
+          ? '（+$addedCount / -$removedCount）'
+          : '';
       state = state.copyWith(
         tracks: fresh,
         isScanning: false,
-        scanStatus: '藏曲同步完毕，共收录 ${fresh.length} 曲',
+        scanStatus: '藏曲同步完毕，共收录 ${fresh.length} 曲$delta',
       );
     } catch (e) {
       state = state.copyWith(
@@ -473,6 +504,7 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
           final track = state.currentTrack;
           if (track != null) {
             final config = _ref.read(webDavConfigProvider);
+            audio.prefetchTrackToCache(track, config);
             unawaited(_loadLyrics(track, config));
             unawaited(_extractCoverAccent(track, config));
             unawaited(_ref.read(libraryProvider.notifier).recordPlay(track.id));
@@ -600,6 +632,50 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
       await _ref
           .read(audioPlayerServiceProvider)
           .insertNext(insertIdx, track, config);
+    }
+    unawaited(_persistPlaybackSnapshot());
+  }
+
+  /// Remove a track from the live queue.
+  Future<void> removeFromQueue(int index) async {
+    if (index < 0 || index >= state.queue.length) return;
+    final nextQueue = List<Track>.from(state.queue)..removeAt(index);
+    var nextIdx = state.currentIndex;
+    if (nextQueue.isEmpty) {
+      nextIdx = -1;
+    } else if (index < nextIdx) {
+      nextIdx -= 1;
+    } else if (nextIdx >= nextQueue.length) {
+      nextIdx = nextQueue.length - 1;
+    }
+    state = state.copyWith(queue: nextQueue, currentIndex: nextIdx);
+    if (_hasLoadedNativeQueue) {
+      await _ref.read(audioPlayerServiceProvider).removeAt(index);
+    }
+    unawaited(_persistPlaybackSnapshot());
+  }
+
+  /// Reorder tracks inside the live queue (newIndex already adjusted by onReorderItem).
+  Future<void> reorderQueue(int oldIndex, int newIndex) async {
+    if (oldIndex < 0 || oldIndex >= state.queue.length) return;
+    final target = newIndex.clamp(0, state.queue.length - 1);
+    if (oldIndex == target) return;
+
+    final nextQueue = List<Track>.from(state.queue);
+    final moved = nextQueue.removeAt(oldIndex);
+    nextQueue.insert(target, moved);
+
+    var nextIdx = state.currentIndex;
+    if (nextIdx == oldIndex) {
+      nextIdx = target;
+    } else if (oldIndex < nextIdx && target >= nextIdx) {
+      nextIdx -= 1;
+    } else if (oldIndex > nextIdx && target <= nextIdx) {
+      nextIdx += 1;
+    }
+    state = state.copyWith(queue: nextQueue, currentIndex: nextIdx);
+    if (_hasLoadedNativeQueue) {
+      await _ref.read(audioPlayerServiceProvider).move(oldIndex, target);
     }
     unawaited(_persistPlaybackSnapshot());
   }
@@ -999,6 +1075,43 @@ class PlaylistsNotifier extends StateNotifier<PlaylistsState> {
         errorMessage: '偏好歌单生成失败：$e',
       );
     }
+  }
+
+  Future<SmartPlaylist> createManualPlaylist(
+    String name, {
+    String description = '',
+    List<String> initialTrackIds = const [],
+  }) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final pl = SmartPlaylist(
+      id: 'manual_$now',
+      name: name.trim(),
+      description: description.trim().isEmpty ? '自建个人歌单' : description.trim(),
+      moodTag: '自建',
+      trackIds: initialTrackIds,
+      isAiGenerated: false,
+      updatedAt: now,
+    );
+    await DbHelper.instance.upsertPlaylist(pl);
+    await loadPlaylists();
+    return pl;
+  }
+
+  Future<void> addTrackToPlaylist(String playlistId, String trackId) async {
+    final target = state.playlists.where((p) => p.id == playlistId).firstOrNull;
+    if (target == null) return;
+    if (target.trackIds.contains(trackId)) return;
+    final updated = SmartPlaylist(
+      id: target.id,
+      name: target.name,
+      description: target.description,
+      moodTag: target.moodTag,
+      trackIds: [...target.trackIds, trackId],
+      isAiGenerated: target.isAiGenerated,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    await DbHelper.instance.upsertPlaylist(updated);
+    await loadPlaylists();
   }
 
   Future<void> deletePlaylist(String id) async {

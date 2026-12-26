@@ -263,6 +263,119 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }).toList();
   }
 
+  void _showAddToPlaylistSheet(Track track) {
+    final playlists = ref.read(playlistsProvider).playlists;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppTheme.xuanPaperSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text(
+                '加入歌单',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              trailing: TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _showCreateManualPlaylistDialog(initialTrack: track);
+                },
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('新建歌单'),
+              ),
+            ),
+            const Divider(height: 1),
+            if (playlists.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  '暂无歌单，点击右上角「新建歌单」即可创建',
+                  style: TextStyle(color: AppTheme.inkSecondary),
+                ),
+              )
+            else
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: playlists.length,
+                  itemBuilder: (_, i) {
+                    final pl = playlists[i];
+                    return ListTile(
+                      leading: const Icon(
+                        Icons.queue_music_rounded,
+                        color: AppTheme.cinnabarRed,
+                      ),
+                      title: Text(pl.name),
+                      subtitle: Text('${pl.moodTag} · ${pl.trackIds.length} 首'),
+                      onTap: () async {
+                        Navigator.pop(ctx);
+                        await ref
+                            .read(playlistsProvider.notifier)
+                            .addTrackToPlaylist(pl.id, track.id);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('已加入歌单「${pl.name}」')),
+                          );
+                        }
+                      },
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showCreateManualPlaylistDialog({Track? initialTrack}) {
+    final nameCtrl = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.xuanPaperCard,
+        title: const Text('新建个人歌单'),
+        content: TextField(
+          controller: nameCtrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: '歌单名称',
+            hintText: '如：通勤必听、深夜独处',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final name = nameCtrl.text.trim();
+              if (name.isEmpty) return;
+              Navigator.pop(ctx);
+              await ref.read(playlistsProvider.notifier).createManualPlaylist(
+                    name,
+                    initialTrackIds:
+                        initialTrack != null ? [initialTrack.id] : const [],
+                  );
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('已创建歌单「$name」')),
+                );
+              }
+            },
+            child: const Text('创建'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showTrackActions(Track track) {
     showModalBottomSheet<void>(
       context: context,
@@ -297,6 +410,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     SnackBar(content: Text('已将「${track.title}」加入下一首播放')),
                   );
                 }
+              },
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.playlist_add_rounded,
+                color: AppTheme.antiqueGold,
+              ),
+              title: const Text('加入歌单'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _showAddToPlaylistSheet(track);
               },
             ),
             ListTile(
@@ -772,18 +896,37 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: plState.isGenerating ? null : _showAiPlaylistDialog,
-                  child: plState.isGenerating
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Text(plState.playlists.isEmpty ? '一键建单' : '重新归纳'),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FilledButton(
+                      onPressed:
+                          plState.isGenerating ? null : _showAiPlaylistDialog,
+                      child: plState.isGenerating
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(plState.playlists.isEmpty ? 'AI 建单' : 'AI 归纳'),
+                    ),
+                    const SizedBox(height: 4),
+                    TextButton(
+                      onPressed: () => _showCreateManualPlaylistDialog(),
+                      style: TextButton.styleFrom(
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text('+ 新建歌单', style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
                 ),
               ],
             ),

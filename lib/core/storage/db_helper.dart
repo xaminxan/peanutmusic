@@ -143,6 +143,16 @@ class DbHelper {
     await db.delete('tracks');
   }
 
+  Future<void> deleteTracksByIds(List<String> ids) async {
+    if (ids.isEmpty) return;
+    final db = await database;
+    final batch = db.batch();
+    for (final id in ids) {
+      batch.delete('tracks', where: 'id = ?', whereArgs: [id]);
+    }
+    await batch.commit(noResult: true);
+  }
+
   // ── Smart Playlists ────────────────────────────────────────────────────────
 
   Future<List<SmartPlaylist>> getAllPlaylists() async {

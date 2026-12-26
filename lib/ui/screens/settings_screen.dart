@@ -7,6 +7,7 @@ import '../../core/models/update_config.dart';
 import '../../core/models/webdav_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/app_providers.dart';
+import '../../services/audio_cache_service.dart';
 import '../widgets/lyric_style_sheet.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -32,8 +33,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   bool _testing = false;
   bool _checkingUpdate = false;
+  bool _backingUp = false;
+  AudioCacheStats _cacheStats =
+      const AudioCacheStats(fileCount: 0, totalBytes: 0);
   AppVersionInfo _currentVersion =
-      const AppVersionInfo(versionName: '1.1.0', buildNumber: 7);
+      const AppVersionInfo(versionName: '1.2.0', buildNumber: 8);
   bool _obscurePassword = true;
   bool _obscureAiKey = true;
   String? _lastConnectionReport;
@@ -60,6 +64,52 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _updateUrlCtrl.text = updCfg.customManifestUrl;
 
     _loadVersion();
+    _loadCacheStats();
+  }
+
+  Future<void> _loadCacheStats() async {
+    final stats = await ref.read(audioCacheServiceProvider).getCacheStats();
+    if (mounted) setState(() => _cacheStats = stats);
+  }
+
+  Future<void> _clearAudioCache() async {
+    await ref.read(audioCacheServiceProvider).clearCache();
+    await _loadCacheStats();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('边听边缓存已清空')),
+      );
+    }
+  }
+
+  Future<void> _backupToWebDav() async {
+    if (_backingUp) return;
+    setState(() => _backingUp = true);
+    final cfg = _buildWebDavConfig(ref.read(webDavConfigProvider));
+    final res = await ref.read(backupServiceProvider).backupToWebDav(cfg);
+    if (mounted) {
+      setState(() => _backingUp = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.message)),
+      );
+    }
+  }
+
+  Future<void> _restoreFromWebDav() async {
+    if (_backingUp) return;
+    setState(() => _backingUp = true);
+    final cfg = _buildWebDavConfig(ref.read(webDavConfigProvider));
+    final res = await ref.read(backupServiceProvider).restoreFromWebDav(cfg);
+    if (res.ok) {
+      await ref.read(libraryProvider.notifier).loadLocalTracks();
+      await ref.read(playlistsProvider.notifier).loadPlaylists();
+    }
+    if (mounted) {
+      setState(() => _backingUp = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.message)),
+      );
+    }
   }
 
   Future<void> _loadVersion() async {
@@ -893,7 +943,81 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: 12),
 
-          // 6. In-App Direct Updater Card
+          // 6. Cache & Cloud Backup Card
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.cloud_sync_rounded, color: AppTheme.jadeTeal),
+                      SizedBox(width: 8),
+                      Text(
+                        '边听边缓存与 NAS 备份',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'LRU 音频缓存：${_cacheStats.fileCount} 首 · ${_cacheStats.formattedSize}（上限 1 GB）',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppTheme.inkSecondary,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _cacheStats.fileCount == 0
+                            ? null
+                            : _clearAudioCache,
+                        child: const Text('清理缓存'),
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    '将收藏、听歌习惯、歌单与歌词样式备份至 WebDAV（/PeanutBackup），换机或重装一键恢复，不含任何密码。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.inkSecondary,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _backingUp ? null : _backupToWebDav,
+                          icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                          label: const Text('备份到 NAS'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _backingUp ? null : _restoreFromWebDav,
+                          icon: const Icon(Icons.cloud_download_outlined, size: 18),
+                          label: const Text('从 NAS 恢复'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 7. In-App Direct Updater Card
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),

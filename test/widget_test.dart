@@ -1,8 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fn_music/core/models/lyric_model.dart';
+import 'package:fn_music/core/models/playlist.dart';
 import 'package:fn_music/core/models/track.dart';
 import 'package:fn_music/core/models/update_config.dart';
 import 'package:fn_music/core/storage/prefs_service.dart';
 import 'package:fn_music/services/ai_skill_service.dart';
+import 'package:fn_music/services/backup_service.dart';
 import 'package:fn_music/services/lyric_service.dart';
 import 'package:fn_music/services/update_service.dart';
 
@@ -118,5 +121,37 @@ void main() {
     expect(decoded.trackIds, ['a', 'b', 'c']);
     expect(decoded.currentIndex, 1);
     expect(decoded.positionMs, 42000);
+  });
+
+  test('BackupService builds portable payload without credentials', () {
+    const t = Track(
+      id: 'id1',
+      title: '晴天',
+      artist: '周杰伦',
+      album: '叶惠美',
+      remotePath: '/Music/周杰伦/晴天.flac',
+      folderPath: '/Music/周杰伦',
+      isFavorite: true,
+      playCount: 5,
+    );
+    const pl = SmartPlaylist(
+      id: 'manual_1',
+      name: '通勤必听',
+      description: '自建歌单',
+      moodTag: '自建',
+      trackIds: ['id1'],
+      isAiGenerated: false,
+    );
+    final payload = BackupService.buildBackupPayload(
+      tracks: const [t],
+      playlists: const [pl],
+      lyricStyle: const LyricStyleConfig(),
+    );
+    expect(payload['schemaVersion'], 1);
+    expect((payload['trackStates'] as List).length, 1);
+    final exportedPl = (payload['playlists'] as List).first as Map;
+    expect(exportedPl['trackPaths'], ['/Music/周杰伦/晴天.flac']);
+    expect(payload.containsKey('password'), isFalse);
+    expect(payload.containsKey('apiKey'), isFalse);
   });
 }

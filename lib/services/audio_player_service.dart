@@ -6,6 +6,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 
 import '../core/models/track.dart';
 import '../core/models/webdav_config.dart';
+import 'audio_cache_service.dart';
 
 enum PlayRepeatMode {
   all,
@@ -15,8 +16,11 @@ enum PlayRepeatMode {
 
 class AudioPlayerService {
   final AudioPlayer _player = AudioPlayer();
+  final AudioCacheService _cacheService;
   bool _sessionReady = false;
   ConcatenatingAudioSource? _playlist;
+
+  AudioPlayerService(this._cacheService);
 
   AudioPlayer get rawPlayer => _player;
 
@@ -28,6 +32,7 @@ class AudioPlayerService {
 
   Future<void> _ensureSession() async {
     if (_sessionReady) return;
+    await _cacheService.warmUp();
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
     _sessionReady = true;
@@ -56,6 +61,10 @@ class AudioPlayerService {
         File(track.localAudioPath!).existsSync()) {
       return AudioSource.file(track.localAudioPath!, tag: tag);
     }
+    final cachedPath = _cacheService.getCachedPathSync(track);
+    if (cachedPath != null) {
+      return AudioSource.file(cachedPath, tag: tag);
+    }
     final url = config.buildUrl(track.remotePath);
     return AudioSource.uri(
       Uri.parse(url),
@@ -79,14 +88,21 @@ class AudioPlayerService {
       useLazyPreparation: true,
       children: sources,
     );
+    final safeIdx = initialIndex.clamp(0, tracks.length - 1);
     await _player.setAudioSource(
       _playlist!,
-      initialIndex: initialIndex.clamp(0, tracks.length - 1),
+      initialIndex: safeIdx,
       initialPosition: initialPosition ?? Duration.zero,
     );
+    // Trigger background LRU caching for the active track
+    _cacheService.cacheTrackInBackground(tracks[safeIdx], config);
     if (autoPlay) {
       await _player.play();
     }
+  }
+
+  void prefetchTrackToCache(Track track, WebDavConfig config) {
+    _cacheService.cacheTrackInBackground(track, config);
   }
 
   Future<void> insertNext(
@@ -98,6 +114,24 @@ class AudioPlayerService {
     if (pl == null) return;
     final safeIdx = insertIndex.clamp(0, pl.length);
     await pl.insert(safeIdx, _buildAudioSource(track, config));
+  }
+
+  Future<void> removeAt(int index) async {
+    final pl = _playlist;
+    if (pl == null || index < 0 || index >= pl.length) return;
+    await pl.removeAt(index);
+  }
+
+  Future<void> move(int oldIndex, int newIndex) async {
+    final pl = _playlist;
+    if (pl == null ||
+        oldIndex < 0 ||
+        oldIndex >= pl.length ||
+        newIndex < 0 ||
+        newIndex >= pl.length) {
+      return;
+    }
+    await pl.move(oldIndex, newIndex);
   }
 
   Future<void> seekToIndex(int index) async {
