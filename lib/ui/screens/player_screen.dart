@@ -21,6 +21,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   bool _showLyrics = false;
   bool _scrapingCurrent = false;
   bool _divining = false;
+  bool _findingSimilar = false;
 
   void _openStyleSheet() {
     showModalBottomSheet<void>(
@@ -48,6 +49,134 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       }
     } finally {
       if (mounted) setState(() => _scrapingCurrent = false);
+    }
+  }
+
+  Future<void> _openSimilarTracks(Track track) async {
+    if (_findingSimilar) return;
+    final aiConfig = ref.read(aiConfigProvider);
+    if (!aiConfig.isReady) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先在「设置 → 灵枢 AI」中启用并填写 API Key')),
+      );
+      return;
+    }
+    final libraryTracks = ref.read(libraryProvider).tracks;
+    setState(() => _findingSimilar = true);
+    try {
+      final curated = await ref
+          .read(aiSkillServiceProvider)
+          .recommendSimilarTracksSkill(aiConfig, track, libraryTracks);
+      if (!mounted) return;
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: AppTheme.xuanPaperSurface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        builder: (ctx) => SafeArea(
+          child: SizedBox(
+            height: 460,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 14, 8),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.spatial_audio_off_rounded,
+                        color: AppTheme.cinnabarRed,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          curated.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      FilledButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          ref
+                              .read(playerProvider.notifier)
+                              .playQueue(curated.tracks, 0);
+                        },
+                        child: const Text('立即连播'),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                  child: Text(
+                    curated.intro,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.inkSecondary,
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: curated.tracks.length,
+                    itemBuilder: (_, i) {
+                      final item = curated.tracks[i];
+                      return ListTile(
+                        dense: true,
+                        leading: CircleAvatar(
+                          radius: 14,
+                          backgroundColor:
+                              AppTheme.cinnabarRed.withValues(alpha: 0.12),
+                          child: Text(
+                            '${i + 1}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.cinnabarRed,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          '${item.artist} · ${item.album}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          ref
+                              .read(playerProvider.notifier)
+                              .playQueue(curated.tracks, i);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('同韵续播失败：$e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _findingSimilar = false);
     }
   }
 
@@ -275,6 +404,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               () => setState(() => _showLyrics = true)),
                         ],
                       ),
+                    ),
+                    IconButton(
+                      tooltip: '灵枢同韵续播',
+                      icon: _findingSimilar
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(
+                              Icons.spatial_audio_off_rounded,
+                              color: AppTheme.cinnabarRed,
+                            ),
+                      onPressed: () => _openSimilarTracks(track),
                     ),
                     IconButton(
                       tooltip: '灵枢玄学赏析',

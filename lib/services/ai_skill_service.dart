@@ -21,6 +21,18 @@ class AiCleanedMetadata {
   });
 }
 
+class AiCuratedQueue {
+  final String title;
+  final String intro;
+  final List<Track> tracks;
+
+  const AiCuratedQueue({
+    required this.title,
+    required this.intro,
+    required this.tracks,
+  });
+}
+
 /// 灵枢 AI · 乐律 Skill 引擎（OpenAI 兼容协议）
 /// 支持：智能洗名刮削 Skill、歌词双语翻译 Skill、玄学乐评卦象 Skill、WebDAV 排障 Skill、智能分卷建单 Skill
 /// 内置 429 限流指数退避重试、单批容错与清晰中文错误提示。
@@ -434,6 +446,164 @@ class AiSkillService {
       return decoded.whereType<Map<String, dynamic>>().toList();
     }
     return const [];
+  }
+
+  /// Parse JSON object {"title": ..., "intro": ..., "indices": [...]} from AI response.
+  static Map<String, dynamic> parseCuratedJson(String raw) {
+    var cleaned = raw
+        .replaceAll(RegExp(r'^```json\s*', multiLine: true), '')
+        .replaceAll(RegExp(r'^```\s*', multiLine: true), '')
+        .replaceAll(RegExp(r'\s*```$', multiLine: true), '')
+        .trim();
+    final startIdx = cleaned.indexOf('{');
+    final endIdx = cleaned.lastIndexOf('}');
+    if (startIdx >= 0 && endIdx > startIdx) {
+      cleaned = cleaned.substring(startIdx, endIdx + 1);
+    }
+    final decoded = jsonDecode(cleaned);
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+    return const {};
+  }
+
+  List<Track> _sampleCandidates(List<Track> all, {int limit = 160}) {
+    if (all.length <= limit) return all;
+    final picked = <Track>[];
+    final seen = <String>{};
+    // Prioritize favorites first (up to 40)
+    for (final t in all) {
+      if (t.isFavorite && picked.length < 40) {
+        picked.add(t);
+        seen.add(t.id);
+      }
+    }
+    final remaining = all.where((t) => !seen.contains(t.id)).toList();
+    final slots = limit - picked.length;
+    if (slots > 0 && remaining.isNotEmpty) {
+      final step = remaining.length / slots;
+      for (var i = 0; i < slots; i++) {
+        final idx = (i * step).floor().clamp(0, remaining.length - 1);
+        final t = remaining[idx];
+        if (seen.add(t.id)) {
+          picked.add(t);
+        }
+      }
+    }
+    return picked;
+  }
+
+  /// Skill 6: 一句话场景点歌 / 灵枢 DJ
+  /// 根据用户输入的心情或场景，从本地 NAS 曲库中挑选最贴合的曲目队列。
+  Future<AiCuratedQueue> curateMoodQueueSkill(
+    AiConfig config,
+    List<Track> library,
+    String moodPrompt, {
+    int maxTracks = 20,
+    void Function(String status)? onStatus,
+  }) async {
+    if (library.isEmpty) {
+      throw Exception('曲库为空，请先同步扫描 WebDAV 音乐');
+    }
+    if (moodPrompt.trim().isEmpty) {
+      throw Exception('请先输入你想听的心情或场景');
+    }
+
+    final candidates = _sampleCandidates(library, limit: 160);
+    final catalogBuffer = StringBuffer();
+    for (var i = 0; i < candidates.length; i++) {
+      final t = candidates[i];
+      catalogBuffer.writeln('$i|${t.title}|${t.artist}|${t.album}');
+    }
+
+    final raw = await _chat(
+      config,
+      systemPrompt:
+          '你是温润雅致的私人音乐 DJ。请根据用户描述的场景或心情，从候选曲库（格式：序号|歌名|歌手|专辑）中挑选最契合的 8~$maxTracks 首歌曲，并按适合聆听的起承转合顺序排列。\n'
+          '只输出严格合法的 JSON 对象，不要任何 Markdown 围栏或多余说明：\n'
+          '{"title":"雨夜清听","intro":"一句话温润寄语（35字以内）","indices":[3,12,0]}',
+      userPrompt: '用户点歌需求：${moodPrompt.trim()}\n\n候选曲库：\n${catalogBuffer.toString()}',
+      temperature: 0.45,
+      onStatus: onStatus,
+    );
+
+    final map = parseCuratedJson(raw);
+    final rawIndices = map['indices'] as List<dynamic>? ?? const [];
+    final picked = <Track>[];
+    final seen = <String>{};
+    for (final v in rawIndices) {
+      final idx = v is int ? v : int.tryParse(v.toString());
+      if (idx != null && idx >= 0 && idx < candidates.length) {
+        final t = candidates[idx];
+        if (seen.add(t.id)) picked.add(t);
+      }
+    }
+
+    if (picked.isEmpty) {
+      throw Exception('未能在曲库中匹配到合适曲目，请换个描述试试');
+    }
+
+    return AiCuratedQueue(
+      title: (map['title'] ?? '灵枢点歌').toString().trim(),
+      intro: (map['intro'] ?? '已为你从曲库中择选 ${picked.length} 首契合曲目').toString().trim(),
+      tracks: picked,
+    );
+  }
+
+  /// Skill 7: 同韵续播 / 相似曲推荐
+  /// 根据当前播放曲目的曲风、年代、语种与情绪，从曲库中挑选最搭的接续曲目。
+  Future<AiCuratedQueue> recommendSimilarTracksSkill(
+    AiConfig config,
+    Track seed,
+    List<Track> library, {
+    int count = 10,
+    void Function(String status)? onStatus,
+  }) async {
+    final pool = library.where((t) => t.id != seed.id).toList();
+    if (pool.isEmpty) {
+      throw Exception('曲库中暂无其他曲目可供同韵推荐');
+    }
+
+    final candidates = _sampleCandidates(pool, limit: 160);
+    final catalogBuffer = StringBuffer();
+    for (var i = 0; i < candidates.length; i++) {
+      final t = candidates[i];
+      catalogBuffer.writeln('$i|${t.title}|${t.artist}|${t.album}');
+    }
+
+    final raw = await _chat(
+      config,
+      systemPrompt:
+          '你是精通乐律与听感衔接的音乐策展人。请根据当前正在播放的基准歌曲，从候选曲库（格式：序号|歌名|歌手|专辑）中挑选 $count 首在曲风、年代、情绪或语种上最顺滑衔接的歌曲。\n'
+          '只输出严格合法的 JSON 对象，不要任何 Markdown 围栏或多余说明：\n'
+          '{"title":"同韵续播","intro":"一句话说明推荐逻辑与气韵（35字以内）","indices":[5,1,9]}',
+      userPrompt:
+          '当前播放：《${seed.title}》 - ${seed.artist}（专辑：${seed.album}）\n\n候选曲库：\n${catalogBuffer.toString()}',
+      temperature: 0.35,
+      onStatus: onStatus,
+    );
+
+    final map = parseCuratedJson(raw);
+    final rawIndices = map['indices'] as List<dynamic>? ?? const [];
+    final picked = <Track>[];
+    final seen = <String>{};
+    for (final v in rawIndices) {
+      final idx = v is int ? v : int.tryParse(v.toString());
+      if (idx != null && idx >= 0 && idx < candidates.length) {
+        final t = candidates[idx];
+        if (seen.add(t.id)) picked.add(t);
+      }
+    }
+
+    if (picked.isEmpty) {
+      throw Exception('未能从曲库中匹配到相似曲目，请稍后重试');
+    }
+
+    return AiCuratedQueue(
+      title: (map['title'] ?? '同韵续播 · ${seed.title}').toString().trim(),
+      intro: (map['intro'] ?? '已为你择选 ${picked.length} 首气韵相投的曲目').toString().trim(),
+      tracks: picked,
+    );
   }
 }
 

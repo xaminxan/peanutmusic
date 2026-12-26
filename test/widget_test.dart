@@ -69,5 +69,11 @@ void main() {
       AiSkillService.formatHttpError(401, null),
       contains('API Key 无效'),
     );
+
+    final curated = AiSkillService.parseCuratedJson(
+      '```json\n{"title":"雨夜清听","intro":"细雨听琴","indices":[0,2,5]}\n```',
+    );
+    expect(curated['title'], '雨夜清听');
+    expect(curated['indices'], [0, 2, 5]);
   });
 }

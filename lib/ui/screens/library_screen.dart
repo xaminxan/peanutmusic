@@ -22,6 +22,154 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   String? _selectedFolder;
   SmartPlaylist? _selectedPlaylist;
 
+  void _showMoodDjDialog() {
+    final aiConfig = ref.read(aiConfigProvider);
+    if (!aiConfig.isReady) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先在「设置 → 灵枢 AI」中启用并填写 API Key')),
+      );
+      return;
+    }
+    final tracks = ref.read(libraryProvider).tracks;
+    if (tracks.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先同步扫描 WebDAV 曲库后再使用灵枢点歌')),
+      );
+      return;
+    }
+
+    final moodCtrl = TextEditingController();
+    const presets = ['深夜静听', '雨天怀旧', '开车提神', '古风茶歇', '专注轻音'];
+    var loading = false;
+    var statusText = '';
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          backgroundColor: AppTheme.xuanPaperCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: AppTheme.antiqueGold, width: 1.1),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: AppTheme.cinnabarRed),
+              SizedBox(width: 8),
+              Text('灵枢 DJ · 一句话点歌'),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '告诉我此刻的心情或场景，AI 将从你的 NAS 曲库中精准挑歌并直接开播。',
+                style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: presets
+                    .map(
+                      (p) => ActionChip(
+                        label: Text(p, style: const TextStyle(fontSize: 12)),
+                        onPressed: loading ? null : () => moodCtrl.text = p,
+                      ),
+                    )
+                    .toList(),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: moodCtrl,
+                enabled: !loading,
+                decoration: const InputDecoration(
+                  labelText: '此刻想听什么感觉？',
+                  hintText: '如：下班路上听点温柔的国语老歌',
+                ),
+              ),
+              if (loading) ...[
+                const SizedBox(height: 12),
+                const LinearProgressIndicator(minHeight: 4),
+                const SizedBox(height: 6),
+                Text(
+                  statusText.isEmpty ? '灵枢 DJ 正在翻阅曲库择曲...' : statusText,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.jadeTeal,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            if (!loading)
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('取消'),
+              ),
+            FilledButton(
+              onPressed: loading
+                  ? null
+                  : () async {
+                      final prompt = moodCtrl.text.trim();
+                      if (prompt.isEmpty) return;
+                      setDlgState(() {
+                        loading = true;
+                        statusText = '灵枢 DJ 正在翻阅曲库择曲...';
+                      });
+                      try {
+                        final curated = await ref
+                            .read(aiSkillServiceProvider)
+                            .curateMoodQueueSkill(
+                              aiConfig,
+                              tracks,
+                              prompt,
+                              onStatus: (s) {
+                                if (ctx.mounted) {
+                                  setDlgState(() => statusText = s);
+                                }
+                              },
+                            );
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        await ref
+                            .read(playerProvider.notifier)
+                            .playQueue(curated.tracks, 0);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                '「${curated.title}」已开播（${curated.tracks.length} 首）：${curated.intro}',
+                              ),
+                              duration: const Duration(seconds: 4),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          setDlgState(() {
+                            loading = false;
+                            statusText = '';
+                          });
+                        }
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('灵枢点歌失败：$e')),
+                          );
+                        }
+                      }
+                    },
+              child: Text(loading ? '择曲中...' : '一键点歌开播'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showAiPlaylistDialog() {
     final hintCtrl = TextEditingController(text: '古风、流行、国语、经典');
     showDialog<void>(
@@ -232,6 +380,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: '灵枢 DJ · 一句话点歌',
+            icon: const Icon(
+              Icons.auto_awesome_rounded,
+              color: AppTheme.cinnabarRed,
+            ),
+            onPressed: _showMoodDjDialog,
+          ),
           if (library.isScanning)
             const Padding(
               padding: EdgeInsets.only(right: 16),
