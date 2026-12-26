@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 
 import 'app.dart';
 import 'core/storage/prefs_service.dart';
@@ -18,8 +19,17 @@ Future<void> main() async {
     ),
   );
 
+  // Initialize Android/iOS background audio service & notification media controls
+  try {
+    await JustAudioBackground.init(
+      androidNotificationChannelId: 'com.fnmusic.fn_music.channel.audio',
+      androidNotificationChannelName: '花生音乐播放控制',
+      androidNotificationOngoing: true,
+      androidStopForegroundOnPause: true,
+    );
+  } catch (_) {}
+
   // Preload all persisted user settings before rendering the first frame
-  // so WebDAV / AI / Lyric configs are immediately populated and never overwritten by defaults.
   final prefs = PrefsService();
   final initialWebDav = await prefs.loadWebDavConfig();
   final initialAi = await prefs.loadAiConfig();

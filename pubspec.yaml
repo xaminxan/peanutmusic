@@ -1,7 +1,7 @@
 name: fn_music
 description: "A Flutter music player for fnOS WebDAV with lyrics adaptation, scraping, and online download."
 publish_to: 'none'
-version: 1.0.5+6
+version: 1.1.0+7
 
 environment:
   sdk: ^3.12.2
@@ -14,11 +14,13 @@ dependencies:
   dio: ^5.8.0+1
   xml: ^6.5.0
   just_audio: ^0.9.46
+  just_audio_background: ^0.0.1-beta.17
   audio_session: ^0.1.25
   sqflite: ^2.4.2
   path: ^1.9.1
   path_provider: ^2.1.5
   shared_preferences: ^2.5.3
+  flutter_secure_storage: ^9.2.4
   cached_network_image: ^3.4.1
   crypto: ^3.0.6
 

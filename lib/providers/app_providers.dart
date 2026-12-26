@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -370,6 +369,8 @@ class PlayerControllerState {
   final LyricDocument lyrics;
   final bool isLoadingLyrics;
   final Color coverAccentColor;
+  final Duration? sleepTimerRemaining;
+  final bool stopAfterCurrentTrack;
   final String? errorMessage;
 
   const PlayerControllerState({
@@ -383,6 +384,8 @@ class PlayerControllerState {
     this.lyrics = const LyricDocument(),
     this.isLoadingLyrics = false,
     this.coverAccentColor = AppTheme.cinnabarRed,
+    this.sleepTimerRemaining,
+    this.stopAfterCurrentTrack = false,
     this.errorMessage,
   });
 
@@ -402,6 +405,9 @@ class PlayerControllerState {
     LyricDocument? lyrics,
     bool? isLoadingLyrics,
     Color? coverAccentColor,
+    Duration? sleepTimerRemaining,
+    bool clearSleepTimer = false,
+    bool? stopAfterCurrentTrack,
     String? errorMessage,
   }) {
     return PlayerControllerState(
@@ -415,6 +421,11 @@ class PlayerControllerState {
       lyrics: lyrics ?? this.lyrics,
       isLoadingLyrics: isLoadingLyrics ?? this.isLoadingLyrics,
       coverAccentColor: coverAccentColor ?? this.coverAccentColor,
+      sleepTimerRemaining: clearSleepTimer
+          ? null
+          : (sleepTimerRemaining ?? this.sleepTimerRemaining),
+      stopAfterCurrentTrack:
+          stopAfterCurrentTrack ?? this.stopAfterCurrentTrack,
       errorMessage: errorMessage,
     );
   }
@@ -423,13 +434,21 @@ class PlayerControllerState {
 class PlayerController extends StateNotifier<PlayerControllerState> {
   final Ref _ref;
   final List<StreamSubscription<dynamic>> _subs = [];
-  final Random _random = Random();
+  Timer? _sleepTimer;
+  int _lastSavedPosSec = -1;
+  bool _restoring = false;
+  bool _hasLoadedNativeQueue = false;
 
   PlayerController(this._ref) : super(const PlayerControllerState()) {
     final audio = _ref.read(audioPlayerServiceProvider);
     _subs.add(
       audio.positionStream.listen((pos) {
         state = state.copyWith(position: pos);
+        final sec = pos.inSeconds;
+        if ((sec - _lastSavedPosSec).abs() >= 5 && state.queue.isNotEmpty) {
+          _lastSavedPosSec = sec;
+          unawaited(_persistPlaybackSnapshot());
+        }
       }),
     );
     _subs.add(
@@ -440,45 +459,189 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
       }),
     );
     _subs.add(
+      audio.currentIndexStream.listen((idx) {
+        if (idx == null || _restoring) return;
+        if (idx >= 0 && idx < state.queue.length && idx != state.currentIndex) {
+          if (state.stopAfterCurrentTrack) {
+            state = state.copyWith(
+              stopAfterCurrentTrack: false,
+              clearSleepTimer: true,
+            );
+            unawaited(audio.pause());
+          }
+          state = state.copyWith(currentIndex: idx, position: Duration.zero);
+          final track = state.currentTrack;
+          if (track != null) {
+            final config = _ref.read(webDavConfigProvider);
+            unawaited(_loadLyrics(track, config));
+            unawaited(_extractCoverAccent(track, config));
+            unawaited(_ref.read(libraryProvider.notifier).recordPlay(track.id));
+            unawaited(_persistPlaybackSnapshot());
+          }
+        }
+      }),
+    );
+    _subs.add(
       audio.playerStateStream.listen((ps) {
         final buffering = ps.processingState == ProcessingState.loading ||
             ps.processingState == ProcessingState.buffering;
+        final wasPlaying = state.isPlaying;
         state = state.copyWith(
           isPlaying: ps.playing,
           isBuffering: buffering,
         );
+        if (wasPlaying && !ps.playing && state.queue.isNotEmpty) {
+          unawaited(_persistPlaybackSnapshot());
+        }
         if (ps.processingState == ProcessingState.completed) {
           _handleTrackCompleted();
         }
       }),
     );
+
+    unawaited(_restoreLastPlayback());
+  }
+
+  Future<void> _restoreLastPlayback() async {
+    try {
+      final snap = await _ref.read(prefsServiceProvider).loadPlaybackSnapshot();
+      if (snap == null || snap.trackIds.isEmpty) return;
+      final allTracks = await DbHelper.instance.getAllTracks();
+      if (allTracks.isEmpty) return;
+      final byId = {for (final t in allTracks) t.id: t};
+      final restoredQueue =
+          snap.trackIds.map((id) => byId[id]).whereType<Track>().toList();
+      if (restoredQueue.isEmpty) return;
+      final safeIdx = snap.currentIndex.clamp(0, restoredQueue.length - 1);
+      final safePos = Duration(milliseconds: snap.positionMs.clamp(0, 86400000));
+
+      _restoring = true;
+      state = state.copyWith(
+        queue: restoredQueue,
+        currentIndex: safeIdx,
+        position: safePos,
+      );
+      final config = _ref.read(webDavConfigProvider);
+      final track = restoredQueue[safeIdx];
+      unawaited(_loadLyrics(track, config));
+      unawaited(_extractCoverAccent(track, config));
+
+      if (config.isValid || track.isDownloaded) {
+        await _ref.read(audioPlayerServiceProvider).setQueue(
+              restoredQueue,
+              safeIdx,
+              config,
+              initialPosition: safePos,
+              autoPlay: false,
+            );
+        _hasLoadedNativeQueue = true;
+      }
+    } catch (_) {
+    } finally {
+      _restoring = false;
+    }
+  }
+
+  Future<void> _persistPlaybackSnapshot() async {
+    if (state.queue.isEmpty || state.currentIndex < 0) return;
+    try {
+      final ids = state.queue.take(200).map((t) => t.id).toList();
+      final idx = state.currentIndex.clamp(0, ids.length - 1);
+      await _ref.read(prefsServiceProvider).savePlaybackSnapshot(
+            PlaybackSnapshot(
+              trackIds: ids,
+              currentIndex: idx,
+              positionMs: state.position.inMilliseconds,
+            ),
+          );
+    } catch (_) {}
   }
 
   Future<void> playQueue(List<Track> tracks, int index) async {
     if (tracks.isEmpty || index < 0 || index >= tracks.length) return;
+    final config = _ref.read(webDavConfigProvider);
+    final track = tracks[index];
+
+    _restoring = true;
     state = state.copyWith(
       queue: tracks,
       currentIndex: index,
       errorMessage: null,
       position: Duration.zero,
     );
-    await _startCurrentTrack();
-  }
-
-  Future<void> _startCurrentTrack() async {
-    final track = state.currentTrack;
-    if (track == null) return;
-    final config = _ref.read(webDavConfigProvider);
-
     unawaited(_loadLyrics(track, config));
     unawaited(_extractCoverAccent(track, config));
 
     try {
-      await _ref.read(audioPlayerServiceProvider).playTrack(track, config);
+      final audio = _ref.read(audioPlayerServiceProvider);
+      await audio.setQueue(tracks, index, config, autoPlay: true);
+      await audio.setRepeatMode(state.repeatMode);
+      _hasLoadedNativeQueue = true;
       unawaited(_ref.read(libraryProvider.notifier).recordPlay(track.id));
+      unawaited(_persistPlaybackSnapshot());
     } catch (e) {
       state = state.copyWith(errorMessage: '播放失败: $e');
+    } finally {
+      _restoring = false;
     }
+  }
+
+  /// Insert a track to play immediately after the current track.
+  Future<void> insertNext(Track track) async {
+    if (state.queue.isEmpty || state.currentIndex < 0) {
+      await playQueue([track], 0);
+      return;
+    }
+    final insertIdx = (state.currentIndex + 1).clamp(0, state.queue.length);
+    final nextQueue = List<Track>.from(state.queue)..insert(insertIdx, track);
+    state = state.copyWith(queue: nextQueue);
+    final config = _ref.read(webDavConfigProvider);
+    if (_hasLoadedNativeQueue) {
+      await _ref
+          .read(audioPlayerServiceProvider)
+          .insertNext(insertIdx, track, config);
+    }
+    unawaited(_persistPlaybackSnapshot());
+  }
+
+  /// Set a countdown sleep timer or stop after the current track finishes.
+  void setSleepTimer(Duration? duration, {bool afterCurrentTrack = false}) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+
+    if (afterCurrentTrack) {
+      state = state.copyWith(
+        stopAfterCurrentTrack: true,
+        clearSleepTimer: true,
+      );
+      return;
+    }
+
+    if (duration == null || duration.inSeconds <= 0) {
+      state = state.copyWith(
+        stopAfterCurrentTrack: false,
+        clearSleepTimer: true,
+      );
+      return;
+    }
+
+    state = state.copyWith(
+      stopAfterCurrentTrack: false,
+      sleepTimerRemaining: duration,
+    );
+    _sleepTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final current = state.sleepTimerRemaining;
+      if (current == null || current.inSeconds <= 1) {
+        timer.cancel();
+        _sleepTimer = null;
+        state = state.copyWith(clearSleepTimer: true);
+        unawaited(_ref.read(audioPlayerServiceProvider).pause());
+      } else {
+        state = state.copyWith(
+          sleepTimerRemaining: Duration(seconds: current.inSeconds - 1),
+        );
+      }
+    });
   }
 
   Future<void> _loadLyrics(Track track, WebDavConfig config) async {
@@ -568,6 +731,10 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
   }
 
   Future<void> togglePlayPause() async {
+    if (!_hasLoadedNativeQueue && state.queue.isNotEmpty) {
+      await playQueue(state.queue, state.currentIndex.clamp(0, state.queue.length - 1));
+      return;
+    }
     await _ref.read(audioPlayerServiceProvider).togglePlayPause();
   }
 
@@ -577,16 +744,12 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
 
   Future<void> next() async {
     if (state.queue.isEmpty) return;
-    int nextIdx;
-    if (state.repeatMode == PlayRepeatMode.shuffle && state.queue.length > 1) {
-      do {
-        nextIdx = _random.nextInt(state.queue.length);
-      } while (nextIdx == state.currentIndex);
-    } else {
-      nextIdx = (state.currentIndex + 1) % state.queue.length;
+    if (_hasLoadedNativeQueue) {
+      await _ref.read(audioPlayerServiceProvider).seekToNext();
+      return;
     }
-    state = state.copyWith(currentIndex: nextIdx, position: Duration.zero);
-    await _startCurrentTrack();
+    final nextIdx = (state.currentIndex + 1) % state.queue.length;
+    await playQueue(state.queue, nextIdx);
   }
 
   Future<void> previous() async {
@@ -595,16 +758,20 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
       await seek(Duration.zero);
       return;
     }
+    if (_hasLoadedNativeQueue) {
+      await _ref.read(audioPlayerServiceProvider).seekToPrevious();
+      return;
+    }
     final prevIdx =
         (state.currentIndex - 1 + state.queue.length) % state.queue.length;
-    state = state.copyWith(currentIndex: prevIdx, position: Duration.zero);
-    await _startCurrentTrack();
+    await playQueue(state.queue, prevIdx);
   }
 
   void cycleRepeatMode() {
     final values = PlayRepeatMode.values;
     final next = values[(state.repeatMode.index + 1) % values.length];
     state = state.copyWith(repeatMode: next);
+    unawaited(_ref.read(audioPlayerServiceProvider).setRepeatMode(next));
   }
 
   void updateCurrentTrackMetadata(Track updated) {
@@ -616,16 +783,15 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
   }
 
   Future<void> _handleTrackCompleted() async {
-    if (state.repeatMode == PlayRepeatMode.one) {
-      await seek(Duration.zero);
-      await _ref.read(audioPlayerServiceProvider).rawPlayer.play();
-    } else {
-      await next();
+    if (state.stopAfterCurrentTrack) {
+      state = state.copyWith(stopAfterCurrentTrack: false);
+      await _ref.read(audioPlayerServiceProvider).pause();
     }
   }
 
   @override
   void dispose() {
+    _sleepTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }

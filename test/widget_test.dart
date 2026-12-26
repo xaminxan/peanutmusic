@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fn_music/core/models/track.dart';
 import 'package:fn_music/core/models/update_config.dart';
+import 'package:fn_music/core/storage/prefs_service.dart';
 import 'package:fn_music/services/ai_skill_service.dart';
 import 'package:fn_music/services/lyric_service.dart';
 import 'package:fn_music/services/update_service.dart';
@@ -91,5 +92,31 @@ void main() {
     final restored = Track.fromDbMap(t.toDbMap());
     expect(restored.playCount, 7);
     expect(restored.lastPlayedAt, 1700000000000);
+  });
+
+  test('PrefsService sanitizes secrets and serializes PlaybackSnapshot', () {
+    final safeWebDav = PrefsService.sanitizeWebDavJson({
+      'serverUrl': 'https://nas.local',
+      'username': 'admin',
+      'password': 'super-secret-password',
+    });
+    expect(safeWebDav['password'], isEmpty);
+    expect(safeWebDav['username'], 'admin');
+
+    final safeAi = PrefsService.sanitizeAiJson({
+      'baseUrl': 'https://api.deepseek.com/v1',
+      'apiKey': 'sk-secret-key',
+    });
+    expect(safeAi['apiKey'], isEmpty);
+
+    const snap = PlaybackSnapshot(
+      trackIds: ['a', 'b', 'c'],
+      currentIndex: 1,
+      positionMs: 42000,
+    );
+    final decoded = PlaybackSnapshot.fromJson(snap.toJson());
+    expect(decoded.trackIds, ['a', 'b', 'c']);
+    expect(decoded.currentIndex, 1);
+    expect(decoded.positionMs, 42000);
   });
 }

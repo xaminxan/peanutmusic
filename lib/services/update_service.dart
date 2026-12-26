@@ -60,12 +60,12 @@ class UpdateService {
           await _channel.invokeMapMethod<String, dynamic>('getAppVersion');
       if (map != null) {
         return AppVersionInfo(
-          versionName: (map['versionName'] ?? '1.0.5').toString(),
-          buildNumber: (map['buildNumber'] as num?)?.toInt() ?? 6,
+          versionName: (map['versionName'] ?? '1.1.0').toString(),
+          buildNumber: (map['buildNumber'] as num?)?.toInt() ?? 7,
         );
       }
     } catch (_) {}
-    return const AppVersionInfo(versionName: '1.0.5', buildNumber: 6);
+    return const AppVersionInfo(versionName: '1.1.0', buildNumber: 7);
   }
 
   Dio _createDio({bool allowBadCert = true}) {
@@ -249,9 +249,14 @@ class UpdateService {
         final name = (item['name'] ?? '').toString().toLowerCase();
         final url = (item['browser_download_url'] ?? '').toString().trim();
         if (name.endsWith('.apk') && url.isNotEmpty) {
-          apkUrl = url;
-          if (name.contains('release') || name.contains('peanut')) {
+          // Prefer slim arm64-v8a APK if available; otherwise fallback to release/any apk
+          if (name.contains('arm64')) {
+            apkUrl = url;
             break;
+          }
+          apkUrl ??= url;
+          if (name.contains('release') || name.contains('peanut')) {
+            apkUrl = url;
           }
         }
       }

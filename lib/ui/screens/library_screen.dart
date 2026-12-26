@@ -284,6 +284,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             const Divider(height: 1),
             ListTile(
               leading: const Icon(
+                Icons.playlist_play_rounded,
+                color: AppTheme.cinnabarRed,
+              ),
+              title: const Text('下一首播放'),
+              subtitle: const Text('插入当前播放队列的下一顺位'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await ref.read(playerProvider.notifier).insertNext(track);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('已将「${track.title}」加入下一首播放')),
+                  );
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(
                 Icons.auto_fix_high_rounded,
                 color: AppTheme.jadeTeal,
               ),

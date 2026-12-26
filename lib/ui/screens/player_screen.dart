@@ -23,6 +23,72 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   bool _divining = false;
   bool _findingSimilar = false;
 
+  void _openSleepTimerSheet() {
+    final playerState = ref.read(playerProvider);
+    final options = <(String, Duration?, bool)>[
+      ('关闭定时', null, false),
+      ('播完当前曲停止', null, true),
+      ('15 分钟后停止', const Duration(minutes: 15), false),
+      ('30 分钟后停止', const Duration(minutes: 30), false),
+      ('45 分钟后停止', const Duration(minutes: 45), false),
+      ('60 分钟后停止', const Duration(minutes: 60), false),
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppTheme.xuanPaperSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.bedtime_rounded,
+                    color: AppTheme.cinnabarRed,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    playerState.sleepTimerRemaining != null
+                        ? '定时关闭（剩余 ${(playerState.sleepTimerRemaining!.inSeconds / 60).ceil()} 分钟）'
+                        : playerState.stopAfterCurrentTrack
+                            ? '定时关闭（播完当前曲停止）'
+                            : '定时关闭',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            ...options.map(
+              (opt) => ListTile(
+                title: Text(opt.$1),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  ref.read(playerProvider.notifier).setSleepTimer(
+                        opt.$2,
+                        afterCurrentTrack: opt.$3,
+                      );
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('已设置：${opt.$1}')),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _openStyleSheet() {
     showModalBottomSheet<void>(
       context: context,
@@ -432,6 +498,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               color: AppTheme.antiqueGold,
                             ),
                       onPressed: () => _openAiDivination(track),
+                    ),
+                    IconButton(
+                      tooltip: '定时关闭',
+                      icon: Icon(
+                        (playerState.sleepTimerRemaining != null ||
+                                playerState.stopAfterCurrentTrack)
+                            ? Icons.bedtime_rounded
+                            : Icons.bedtime_outlined,
+                        color: (playerState.sleepTimerRemaining != null ||
+                                playerState.stopAfterCurrentTrack)
+                            ? AppTheme.cinnabarRed
+                            : null,
+                      ),
+                      onPressed: _openSleepTimerSheet,
                     ),
                     IconButton(
                       tooltip: '词卷墨色与字体',
