@@ -2,6 +2,7 @@ package com.fnmusic.fn_music
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.audiofx.AudioEffect
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -85,6 +86,40 @@ class MainActivity : AudioServiceActivity() {
                             result.success(true)
                         } catch (e: Exception) {
                             result.error("INSTALL_ERR", e.message, null)
+                        }
+                    }
+
+                    "openEqualizer" -> {
+                        try {
+                            val eqIntent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                            }
+                            if (eqIntent.resolveActivity(packageManager) != null) {
+                                startActivityForResult(eqIntent, 9001)
+                                result.success(true)
+                            } else {
+                                result.success(false)
+                            }
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
+
+                    "updateWidget" -> {
+                        val title = call.argument<String>("title") ?: "花生音乐"
+                        val subtitle = call.argument<String>("subtitle") ?: ""
+                        val isPlaying = call.argument<Boolean>("isPlaying") ?: false
+                        try {
+                            PeanutMusicWidgetProvider.saveAndRefresh(
+                                this,
+                                title,
+                                subtitle,
+                                isPlaying
+                            )
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
                         }
                     }
 

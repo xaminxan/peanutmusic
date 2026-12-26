@@ -1,12 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fn_music/core/models/lyric_model.dart';
 import 'package:fn_music/core/models/playlist.dart';
+import 'package:fn_music/core/models/subsonic_config.dart';
 import 'package:fn_music/core/models/track.dart';
 import 'package:fn_music/core/models/update_config.dart';
 import 'package:fn_music/core/storage/prefs_service.dart';
 import 'package:fn_music/services/ai_skill_service.dart';
 import 'package:fn_music/services/backup_service.dart';
 import 'package:fn_music/services/lyric_service.dart';
+import 'package:fn_music/services/subsonic_service.dart';
 import 'package:fn_music/services/update_service.dart';
 
 void main() {
@@ -153,5 +155,37 @@ void main() {
     expect(exportedPl['trackPaths'], ['/Music/周杰伦/晴天.flac']);
     expect(payload.containsKey('password'), isFalse);
     expect(payload.containsKey('apiKey'), isFalse);
+  });
+
+  test('SubsonicConfig generates auth URLs and parses songs cleanly', () {
+    const cfg = SubsonicConfig(
+      enabled: true,
+      serverUrl: 'http://192.168.1.10:4533/',
+      username: 'peanut',
+      password: 'secret',
+      transcodePreset: 'mp3_320',
+    );
+    final streamUrl = cfg.buildStreamUrl('song-42');
+    expect(streamUrl, contains('/rest/stream'));
+    expect(streamUrl, contains('id=song-42'));
+    expect(streamUrl, contains('format=mp3'));
+    expect(streamUrl, contains('maxBitRate=320'));
+
+    final track = SubsonicService.parseSongToTrack(
+      const {
+        'id': 'song-42',
+        'title': '稻香',
+        'artist': '周杰伦',
+        'album': '魔杰座',
+        'suffix': 'flac',
+        'duration': 223,
+        'coverArt': 'al-9',
+      },
+      cfg,
+    );
+    expect(SubsonicService.isSubsonicPath(track.remotePath), isTrue);
+    expect(SubsonicService.extractSongId(track.remotePath), 'song-42');
+    expect(track.format, 'FLAC');
+    expect(track.coverUrl, contains('/rest/getCoverArt'));
   });
 }

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/ai_config.dart';
 import '../models/lyric_model.dart';
 import '../models/online_source.dart';
+import '../models/subsonic_config.dart';
 import '../models/update_config.dart';
 import '../models/webdav_config.dart';
 
@@ -42,11 +43,13 @@ class PrefsService {
   static const _keyOnlineSources = 'fn_music_online_sources';
   static const _keyAiConfig = 'fn_music_ai_config';
   static const _keyUpdateConfig = 'peanut_music_update_config';
+  static const _keySubsonicConfig = 'peanut_music_subsonic_config';
   static const _keyPlaybackSnapshot = 'peanut_music_playback_snapshot';
 
   // Encrypted keys stored in Android Keystore / iOS Keychain
   static const _secWebDavPassword = 'sec_webdav_password';
   static const _secAiApiKey = 'sec_ai_api_key';
+  static const _secSubsonicPassword = 'sec_subsonic_password';
 
   static const FlutterSecureStorage _secure = FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -62,6 +65,12 @@ class PrefsService {
   static Map<String, dynamic> sanitizeAiJson(Map<String, dynamic> raw) {
     final copy = Map<String, dynamic>.from(raw);
     copy['apiKey'] = '';
+    return copy;
+  }
+
+  static Map<String, dynamic> sanitizeSubsonicJson(Map<String, dynamic> raw) {
+    final copy = Map<String, dynamic>.from(raw);
+    copy['password'] = '';
     return copy;
   }
 
@@ -179,6 +188,32 @@ class PrefsService {
   Future<void> saveUpdateConfig(UpdateConfig config) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyUpdateConfig, jsonEncode(config.toJson()));
+  }
+
+  Future<SubsonicConfig> loadSubsonicConfig() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_keySubsonicConfig);
+    if (raw == null || raw.isEmpty) return const SubsonicConfig();
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      var cfg = SubsonicConfig.fromJson(map);
+      final secPwd = await _readSecret(_secSubsonicPassword);
+      if (secPwd != null && secPwd.isNotEmpty) {
+        cfg = cfg.copyWith(password: secPwd);
+      }
+      return cfg;
+    } catch (_) {
+      return const SubsonicConfig();
+    }
+  }
+
+  Future<void> saveSubsonicConfig(SubsonicConfig config) async {
+    final prefs = await SharedPreferences.getInstance();
+    await _writeSecret(_secSubsonicPassword, config.password);
+    await prefs.setString(
+      _keySubsonicConfig,
+      jsonEncode(sanitizeSubsonicJson(config.toJson())),
+    );
   }
 
   Future<List<CustomMusicSource>> loadOnlineSources() async {

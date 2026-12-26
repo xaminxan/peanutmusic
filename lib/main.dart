@@ -36,6 +36,7 @@ Future<void> main() async {
   final initialLyricStyle = await prefs.loadLyricStyle();
   final initialSources = await prefs.loadOnlineSources();
   final initialUpdate = await prefs.loadUpdateConfig();
+  final initialSubsonic = await prefs.loadSubsonicConfig();
 
   runApp(
     ProviderScope(
@@ -45,6 +46,7 @@ Future<void> main() async {
         initialLyricStyleProvider.overrideWithValue(initialLyricStyle),
         initialOnlineSourcesProvider.overrideWithValue(initialSources),
         initialUpdateConfigProvider.overrideWithValue(initialUpdate),
+        initialSubsonicConfigProvider.overrideWithValue(initialSubsonic),
       ],
       child: const FnMusicApp(),
     ),

@@ -4,9 +4,11 @@ import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 
+import '../core/models/subsonic_config.dart';
 import '../core/models/track.dart';
 import '../core/models/webdav_config.dart';
 import 'audio_cache_service.dart';
+import 'subsonic_service.dart';
 
 enum PlayRepeatMode {
   all,
@@ -54,12 +56,22 @@ class AudioPlayerService {
     );
   }
 
-  AudioSource _buildAudioSource(Track track, WebDavConfig config) {
+  AudioSource _buildAudioSource(
+    Track track,
+    WebDavConfig config, {
+    SubsonicConfig subsonicConfig = const SubsonicConfig(),
+  }) {
     final tag = _buildMediaItem(track, config);
     if (track.isDownloaded &&
         track.localAudioPath != null &&
         File(track.localAudioPath!).existsSync()) {
       return AudioSource.file(track.localAudioPath!, tag: tag);
+    }
+    if (SubsonicService.isSubsonicPath(track.remotePath) &&
+        subsonicConfig.isValid) {
+      final songId = SubsonicService.extractSongId(track.remotePath);
+      final url = subsonicConfig.buildStreamUrl(songId);
+      return AudioSource.uri(Uri.parse(url), tag: tag);
     }
     final cachedPath = _cacheService.getCachedPathSync(track);
     if (cachedPath != null) {
@@ -77,13 +89,16 @@ class AudioPlayerService {
     List<Track> tracks,
     int initialIndex,
     WebDavConfig config, {
+    SubsonicConfig subsonicConfig = const SubsonicConfig(),
     Duration? initialPosition,
     bool autoPlay = true,
   }) async {
     if (tracks.isEmpty) return;
     await _ensureSession();
 
-    final sources = tracks.map((t) => _buildAudioSource(t, config)).toList();
+    final sources = tracks
+        .map((t) => _buildAudioSource(t, config, subsonicConfig: subsonicConfig))
+        .toList();
     _playlist = ConcatenatingAudioSource(
       useLazyPreparation: true,
       children: sources,
@@ -94,26 +109,38 @@ class AudioPlayerService {
       initialIndex: safeIdx,
       initialPosition: initialPosition ?? Duration.zero,
     );
-    // Trigger background LRU caching for the active track
-    _cacheService.cacheTrackInBackground(tracks[safeIdx], config);
+    // Trigger background LRU caching for WebDAV tracks
+    if (!SubsonicService.isSubsonicPath(tracks[safeIdx].remotePath)) {
+      _cacheService.cacheTrackInBackground(tracks[safeIdx], config);
+    }
     if (autoPlay) {
       await _player.play();
     }
   }
 
   void prefetchTrackToCache(Track track, WebDavConfig config) {
-    _cacheService.cacheTrackInBackground(track, config);
+    if (!SubsonicService.isSubsonicPath(track.remotePath)) {
+      _cacheService.cacheTrackInBackground(track, config);
+    }
+  }
+
+  Future<void> setSpeed(double speed) async {
+    await _player.setSpeed(speed.clamp(0.5, 2.0));
   }
 
   Future<void> insertNext(
     int insertIndex,
     Track track,
-    WebDavConfig config,
-  ) async {
+    WebDavConfig config, {
+    SubsonicConfig subsonicConfig = const SubsonicConfig(),
+  }) async {
     final pl = _playlist;
     if (pl == null) return;
     final safeIdx = insertIndex.clamp(0, pl.length);
-    await pl.insert(safeIdx, _buildAudioSource(track, config));
+    await pl.insert(
+      safeIdx,
+      _buildAudioSource(track, config, subsonicConfig: subsonicConfig),
+    );
   }
 
   Future<void> removeAt(int index) async {

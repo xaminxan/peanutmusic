@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -10,6 +11,7 @@ import '../core/models/ai_config.dart';
 import '../core/models/lyric_model.dart';
 import '../core/models/online_source.dart';
 import '../core/models/playlist.dart';
+import '../core/models/subsonic_config.dart';
 import '../core/models/track.dart';
 import '../core/models/update_config.dart';
 import '../core/models/webdav_config.dart';
@@ -23,6 +25,7 @@ import '../services/backup_service.dart';
 import '../services/download_service.dart';
 import '../services/lyric_service.dart';
 import '../services/scraper_service.dart';
+import '../services/subsonic_service.dart';
 import '../services/update_service.dart';
 import '../services/webdav_service.dart';
 
@@ -32,6 +35,7 @@ final prefsServiceProvider = Provider((ref) => PrefsService());
 final webDavServiceProvider = Provider((ref) => WebDavService());
 final aiSkillServiceProvider = Provider((ref) => AiSkillService());
 final updateServiceProvider = Provider((ref) => UpdateService());
+final subsonicServiceProvider = Provider((ref) => SubsonicService());
 final audioCacheServiceProvider = Provider((ref) => AudioCacheService());
 final backupServiceProvider = Provider(
   (ref) => BackupService(
@@ -77,6 +81,9 @@ final initialOnlineSourcesProvider = Provider<List<CustomMusicSource>>(
 final initialUpdateConfigProvider = Provider<UpdateConfig>(
   (_) => const UpdateConfig(),
 );
+final initialSubsonicConfigProvider = Provider<SubsonicConfig>(
+  (_) => const SubsonicConfig(),
+);
 
 class UpdateConfigNotifier extends StateNotifier<UpdateConfig> {
   final PrefsService _prefs;
@@ -93,6 +100,24 @@ final updateConfigProvider =
   (ref) => UpdateConfigNotifier(
     ref.read(prefsServiceProvider),
     ref.read(initialUpdateConfigProvider),
+  ),
+);
+
+class SubsonicConfigNotifier extends StateNotifier<SubsonicConfig> {
+  final PrefsService _prefs;
+  SubsonicConfigNotifier(this._prefs, super.initial);
+
+  Future<void> save(SubsonicConfig config) async {
+    state = config;
+    await _prefs.saveSubsonicConfig(config);
+  }
+}
+
+final subsonicConfigProvider =
+    StateNotifierProvider<SubsonicConfigNotifier, SubsonicConfig>(
+  (ref) => SubsonicConfigNotifier(
+    ref.read(prefsServiceProvider),
+    ref.read(initialSubsonicConfigProvider),
   ),
 );
 
@@ -330,6 +355,49 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     }
   }
 
+  Future<void> syncFromSubsonic() async {
+    final cfg = _ref.read(subsonicConfigProvider);
+    if (!cfg.isValid) {
+      state = state.copyWith(errorMessage: '请先在设置页开启并填写 Subsonic / Navidrome 信息');
+      return;
+    }
+    state = state.copyWith(
+      isScanning: true,
+      scanStatus: '正在连接 Subsonic / Navidrome...',
+      errorMessage: null,
+    );
+    try {
+      final existing = {for (final t in state.tracks) t.id: t};
+      final fetched = await _ref.read(subsonicServiceProvider).syncTracks(
+        cfg,
+        onProgress: (msg) => state = state.copyWith(scanStatus: msg),
+      );
+      final merged = fetched.map((t) {
+        final old = existing[t.id];
+        if (old == null) return t;
+        return t.copyWith(
+          isFavorite: old.isFavorite,
+          playCount: old.playCount,
+          lastPlayedAt: old.lastPlayedAt,
+          localAudioPath: old.localAudioPath,
+        );
+      }).toList();
+      await DbHelper.instance.upsertTracks(merged);
+      final fresh = await DbHelper.instance.getAllTracks();
+      state = state.copyWith(
+        tracks: fresh,
+        isScanning: false,
+        scanStatus: 'Navidrome/Subsonic 同步完成，共获取 ${merged.length} 曲',
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isScanning: false,
+        scanStatus: '',
+        errorMessage: 'Subsonic 同步失败: $e',
+      );
+    }
+  }
+
   Future<void> upsertTrack(Track track) async {
     await DbHelper.instance.upsertTrack(track);
     await loadLocalTracks();
@@ -400,6 +468,7 @@ class PlayerControllerState {
   final LyricDocument lyrics;
   final bool isLoadingLyrics;
   final Color coverAccentColor;
+  final double playbackSpeed;
   final Duration? sleepTimerRemaining;
   final bool stopAfterCurrentTrack;
   final String? errorMessage;
@@ -415,6 +484,7 @@ class PlayerControllerState {
     this.lyrics = const LyricDocument(),
     this.isLoadingLyrics = false,
     this.coverAccentColor = AppTheme.cinnabarRed,
+    this.playbackSpeed = 1.0,
     this.sleepTimerRemaining,
     this.stopAfterCurrentTrack = false,
     this.errorMessage,
@@ -436,6 +506,7 @@ class PlayerControllerState {
     LyricDocument? lyrics,
     bool? isLoadingLyrics,
     Color? coverAccentColor,
+    double? playbackSpeed,
     Duration? sleepTimerRemaining,
     bool clearSleepTimer = false,
     bool? stopAfterCurrentTrack,
@@ -452,6 +523,7 @@ class PlayerControllerState {
       lyrics: lyrics ?? this.lyrics,
       isLoadingLyrics: isLoadingLyrics ?? this.isLoadingLyrics,
       coverAccentColor: coverAccentColor ?? this.coverAccentColor,
+      playbackSpeed: playbackSpeed ?? this.playbackSpeed,
       sleepTimerRemaining: clearSleepTimer
           ? null
           : (sleepTimerRemaining ?? this.sleepTimerRemaining),
@@ -463,6 +535,9 @@ class PlayerControllerState {
 }
 
 class PlayerController extends StateNotifier<PlayerControllerState> {
+  static const MethodChannel _nativeChannel =
+      MethodChannel('com.fnmusic.app/updater');
+
   final Ref _ref;
   final List<StreamSubscription<dynamic>> _subs = [];
   Timer? _sleepTimer;
@@ -509,6 +584,7 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
             unawaited(_extractCoverAccent(track, config));
             unawaited(_ref.read(libraryProvider.notifier).recordPlay(track.id));
             unawaited(_persistPlaybackSnapshot());
+            unawaited(_syncNativeWidget());
           }
         }
       }),
@@ -524,6 +600,9 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
         );
         if (wasPlaying && !ps.playing && state.queue.isNotEmpty) {
           unawaited(_persistPlaybackSnapshot());
+        }
+        if (wasPlaying != ps.playing) {
+          unawaited(_syncNativeWidget());
         }
         if (ps.processingState == ProcessingState.completed) {
           _handleTrackCompleted();
@@ -558,11 +637,13 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
       unawaited(_loadLyrics(track, config));
       unawaited(_extractCoverAccent(track, config));
 
-      if (config.isValid || track.isDownloaded) {
+      final subCfg = _ref.read(subsonicConfigProvider);
+      if (config.isValid || subCfg.isValid || track.isDownloaded) {
         await _ref.read(audioPlayerServiceProvider).setQueue(
               restoredQueue,
               safeIdx,
               config,
+              subsonicConfig: subCfg,
               initialPosition: safePos,
               autoPlay: false,
             );
@@ -606,11 +687,20 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
 
     try {
       final audio = _ref.read(audioPlayerServiceProvider);
-      await audio.setQueue(tracks, index, config, autoPlay: true);
+      final subCfg = _ref.read(subsonicConfigProvider);
+      await audio.setQueue(
+        tracks,
+        index,
+        config,
+        subsonicConfig: subCfg,
+        autoPlay: true,
+      );
       await audio.setRepeatMode(state.repeatMode);
+      await audio.setSpeed(state.playbackSpeed);
       _hasLoadedNativeQueue = true;
       unawaited(_ref.read(libraryProvider.notifier).recordPlay(track.id));
       unawaited(_persistPlaybackSnapshot());
+      unawaited(_syncNativeWidget());
     } catch (e) {
       state = state.copyWith(errorMessage: '播放失败: $e');
     } finally {
@@ -629,9 +719,12 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
     state = state.copyWith(queue: nextQueue);
     final config = _ref.read(webDavConfigProvider);
     if (_hasLoadedNativeQueue) {
-      await _ref
-          .read(audioPlayerServiceProvider)
-          .insertNext(insertIdx, track, config);
+      await _ref.read(audioPlayerServiceProvider).insertNext(
+            insertIdx,
+            track,
+            config,
+            subsonicConfig: _ref.read(subsonicConfigProvider),
+          );
     }
     unawaited(_persistPlaybackSnapshot());
   }
@@ -678,6 +771,32 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
       await _ref.read(audioPlayerServiceProvider).move(oldIndex, target);
     }
     unawaited(_persistPlaybackSnapshot());
+  }
+
+  Future<void> setPlaybackSpeed(double speed) async {
+    final clamped = speed.clamp(0.5, 2.0);
+    state = state.copyWith(playbackSpeed: clamped);
+    await _ref.read(audioPlayerServiceProvider).setSpeed(clamped);
+  }
+
+  Future<bool> openSystemEqualizer() async {
+    try {
+      final ok = await _nativeChannel.invokeMethod<bool>('openEqualizer');
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _syncNativeWidget() async {
+    final track = state.currentTrack;
+    try {
+      await _nativeChannel.invokeMethod<bool>('updateWidget', {
+        'title': track?.title ?? '花生音乐',
+        'subtitle': track != null ? '${track.artist} · ${track.album}' : '轻触开启私有无损曲库',
+        'isPlaying': state.isPlaying,
+      });
+    } catch (_) {}
   }
 
   /// Set a countdown sleep timer or stop after the current track finishes.

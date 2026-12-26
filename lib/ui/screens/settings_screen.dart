@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/ai_config.dart';
 import '../../core/models/online_source.dart';
+import '../../core/models/subsonic_config.dart';
 import '../../core/models/update_config.dart';
 import '../../core/models/webdav_config.dart';
 import '../../core/theme/app_theme.dart';
@@ -31,13 +32,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _updateDirCtrl = TextEditingController();
   final _updateUrlCtrl = TextEditingController();
 
+  final _subUrlCtrl = TextEditingController();
+  final _subUserCtrl = TextEditingController();
+  final _subPassCtrl = TextEditingController();
+
   bool _testing = false;
+  bool _testingSubsonic = false;
   bool _checkingUpdate = false;
   bool _backingUp = false;
   AudioCacheStats _cacheStats =
       const AudioCacheStats(fileCount: 0, totalBytes: 0);
   AppVersionInfo _currentVersion =
-      const AppVersionInfo(versionName: '1.2.0', buildNumber: 8);
+      const AppVersionInfo(versionName: '1.3.0', buildNumber: 9);
   bool _obscurePassword = true;
   bool _obscureAiKey = true;
   String? _lastConnectionReport;
@@ -62,6 +68,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _updateGithubRepoCtrl.text = updCfg.githubRepo;
     _updateDirCtrl.text = updCfg.webDavUpdateDir;
     _updateUrlCtrl.text = updCfg.customManifestUrl;
+
+    final subCfg = ref.read(subsonicConfigProvider);
+    _subUrlCtrl.text = subCfg.serverUrl;
+    _subUserCtrl.text = subCfg.username;
+    _subPassCtrl.text = subCfg.password;
 
     _loadVersion();
     _loadCacheStats();
@@ -129,6 +140,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _updateGithubRepoCtrl.dispose();
     _updateDirCtrl.dispose();
     _updateUrlCtrl.dispose();
+    _subUrlCtrl.dispose();
+    _subUserCtrl.dispose();
+    _subPassCtrl.dispose();
     super.dispose();
   }
 
@@ -338,6 +352,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _aiBaseUrlCtrl.text = baseUrl;
     _aiModelCtrl.text = model;
     _saveAiConfig();
+  }
+
+  SubsonicConfig _buildSubsonicConfig(SubsonicConfig current) {
+    return current.copyWith(
+      serverUrl: _subUrlCtrl.text.trim(),
+      username: _subUserCtrl.text.trim(),
+      password: _subPassCtrl.text,
+    );
+  }
+
+  Future<void> _testSubsonic({bool syncAfter = false}) async {
+    final cfg = _buildSubsonicConfig(ref.read(subsonicConfigProvider));
+    await ref.read(subsonicConfigProvider.notifier).save(cfg);
+    setState(() => _testingSubsonic = true);
+    final res = await ref.read(subsonicServiceProvider).testConnection(cfg);
+    if (mounted) {
+      setState(() => _testingSubsonic = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.message)),
+      );
+      if (res.ok && syncAfter) {
+        ref.read(libraryProvider.notifier).syncFromSubsonic();
+      }
+    }
   }
 
   UpdateConfig _buildUpdateConfig(UpdateConfig current) {
@@ -556,6 +594,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final style = ref.watch(lyricStyleProvider);
     final sources = ref.watch(onlineSourcesProvider);
     final updateConfig = ref.watch(updateConfigProvider);
+    final subsonicConfig = ref.watch(subsonicConfigProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('连接与灵枢设置')),
@@ -708,6 +747,113 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ],
                         ],
                       ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 1b. Subsonic / Navidrome Music Server Card
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.library_music_rounded,
+                        color: AppTheme.jadeTeal,
+                      ),
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Subsonic / Navidrome 服务端',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const Spacer(),
+                      Switch(
+                        value: subsonicConfig.enabled,
+                        onChanged: (v) => ref
+                            .read(subsonicConfigProvider.notifier)
+                            .save(
+                              _buildSubsonicConfig(subsonicConfig)
+                                  .copyWith(enabled: v),
+                            ),
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    '兼容飞牛 NAS 部署的 Navidrome / Subsonic 音乐服务端，秒级拉取万首曲库并支持移动端转码省流量。',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.inkSecondary,
+                      height: 1.45,
+                    ),
+                  ),
+                  if (subsonicConfig.enabled) ...[
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _subUrlCtrl,
+                      decoration: const InputDecoration(
+                        labelText: '服务端地址',
+                        hintText: 'http://192.168.1.100:4533',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _subUserCtrl,
+                      decoration: const InputDecoration(labelText: '用户名'),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _subPassCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(labelText: '密码（Keystore 加密存储）'),
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: subsonicConfig.transcodePreset,
+                      decoration: const InputDecoration(labelText: '移动端播放音质 / 转码'),
+                      items: const [
+                        DropdownMenuItem(value: 'raw', child: Text('原音直出（无损 FLAC/原文件）')),
+                        DropdownMenuItem(value: 'mp3_320', child: Text('MP3 320 kbps（高品质省流）')),
+                        DropdownMenuItem(value: 'mp3_192', child: Text('MP3 192 kbps（均衡省流）')),
+                        DropdownMenuItem(value: 'mp3_128', child: Text('MP3 128 kbps（极速省流）')),
+                      ],
+                      onChanged: (v) {
+                        if (v == null) return;
+                        ref.read(subsonicConfigProvider.notifier).save(
+                              _buildSubsonicConfig(subsonicConfig)
+                                  .copyWith(transcodePreset: v),
+                            );
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed:
+                                _testingSubsonic ? null : () => _testSubsonic(),
+                            child: Text(_testingSubsonic ? '测试中...' : '测试连接'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: _testingSubsonic
+                                ? null
+                                : () => _testSubsonic(syncAfter: true),
+                            child: const Text('保存并同步'),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ],

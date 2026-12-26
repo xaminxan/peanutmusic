@@ -23,6 +23,90 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   bool _divining = false;
   bool _findingSimilar = false;
 
+  void _openSoundSettingsSheet() {
+    const speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppTheme.xuanPaperSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => Consumer(
+        builder: (ctx, sheetRef, _) {
+          final currentSpeed = sheetRef.watch(playerProvider).playbackSpeed;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.equalizer_rounded, color: AppTheme.cinnabarRed),
+                      SizedBox(width: 8),
+                      Text(
+                        '音效与播放倍速',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    '播放倍速',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppTheme.inkSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: speeds
+                        .map(
+                          (s) => ChoiceChip(
+                            label: Text('${s}x'),
+                            selected: (currentSpeed - s).abs() < 0.01,
+                            onSelected: (_) => sheetRef
+                                .read(playerProvider.notifier)
+                                .setPlaybackSpeed(s),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        final ok = await ref
+                            .read(playerProvider.notifier)
+                            .openSystemEqualizer();
+                        if (!ok && mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('当前设备未提供系统内置均衡器面板'),
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.graphic_eq_rounded),
+                      label: const Text('打开 Android 系统均衡器 (EQ / 杜比音效)'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _openSleepTimerSheet() {
     final playerState = ref.read(playerProvider);
     final options = <(String, Duration?, bool)>[
@@ -525,6 +609,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               color: AppTheme.antiqueGold,
                             ),
                       onPressed: () => _openAiDivination(track),
+                    ),
+                    IconButton(
+                      tooltip: '音效与倍速',
+                      icon: Icon(
+                        Icons.equalizer_rounded,
+                        color: (playerState.playbackSpeed - 1.0).abs() > 0.01
+                            ? AppTheme.cinnabarRed
+                            : null,
+                      ),
+                      onPressed: _openSoundSettingsSheet,
                     ),
                     IconButton(
                       tooltip: '定时关闭',
