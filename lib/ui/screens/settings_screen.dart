@@ -33,7 +33,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _testing = false;
   bool _checkingUpdate = false;
   AppVersionInfo _currentVersion =
-      const AppVersionInfo(versionName: '1.0.4', buildNumber: 5);
+      const AppVersionInfo(versionName: '1.0.5', buildNumber: 6);
   bool _obscurePassword = true;
   bool _obscureAiKey = true;
   String? _lastConnectionReport;

@@ -845,3 +845,21 @@ final playlistsProvider =
     StateNotifierProvider<PlaylistsNotifier, PlaylistsState>(
   (ref) => PlaylistsNotifier(ref),
 );
+
+// ── Home Navigation & Library Category Deep-Link ─────────────────────────────
+
+enum LibraryTabFilter {
+  all,
+  artists,
+  albums,
+  folders,
+  playlists,
+  favorites,
+  offline,
+}
+
+final homeTabIndexProvider = StateProvider<int>((ref) => 0);
+
+final libraryFilterProvider = StateProvider<LibraryTabFilter>(
+  (ref) => LibraryTabFilter.all,
+);

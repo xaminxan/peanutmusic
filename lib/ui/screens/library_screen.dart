@@ -7,8 +7,6 @@ import '../../core/theme/app_theme.dart';
 import '../../providers/app_providers.dart';
 import '../widgets/cover_art.dart';
 
-enum _LibraryFilter { all, playlists, favorites, offline, folders }
-
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
@@ -18,7 +16,8 @@ class LibraryScreen extends ConsumerStatefulWidget {
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final TextEditingController _searchController = TextEditingController();
-  _LibraryFilter _filter = _LibraryFilter.all;
+  String? _selectedArtist;
+  String? _selectedAlbum;
   String? _selectedFolder;
   SmartPlaylist? _selectedPlaylist;
 
@@ -237,12 +236,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     super.dispose();
   }
 
-  List<Track> _applyFilter(List<Track> all) {
+  List<Track> _applyFilter(List<Track> all, LibraryTabFilter filter) {
     final q = _searchController.text.trim().toLowerCase();
     return all.where((t) {
-      if (_filter == _LibraryFilter.favorites && !t.isFavorite) return false;
-      if (_filter == _LibraryFilter.offline && !t.isDownloaded) return false;
-      if (_filter == _LibraryFilter.folders &&
+      if (filter == LibraryTabFilter.favorites && !t.isFavorite) return false;
+      if (filter == LibraryTabFilter.offline && !t.isDownloaded) return false;
+      if (filter == LibraryTabFilter.artists &&
+          _selectedArtist != null &&
+          t.artist != _selectedArtist) {
+        return false;
+      }
+      if (filter == LibraryTabFilter.albums &&
+          _selectedAlbum != null &&
+          t.album != _selectedAlbum) {
+        return false;
+      }
+      if (filter == LibraryTabFilter.folders &&
           _selectedFolder != null &&
           t.folderPath != _selectedFolder) {
         return false;
@@ -353,21 +362,28 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final playlistsState = ref.watch(playlistsProvider);
     final config = ref.watch(webDavConfigProvider);
     final currentTrackId = ref.watch(playerProvider).currentTrack?.id;
+    final filter = ref.watch(libraryFilterProvider);
     final tracksById = {for (final t in library.tracks) t.id: t};
 
     final List<Track> filtered;
-    if (_filter == _LibraryFilter.playlists && _selectedPlaylist != null) {
+    if (filter == LibraryTabFilter.playlists && _selectedPlaylist != null) {
       final plTracks = _selectedPlaylist!.trackIds
           .map((id) => tracksById[id])
           .whereType<Track>()
           .toList();
-      filtered = _applyFilter(plTracks);
+      filtered = _applyFilter(plTracks, filter);
     } else {
-      filtered = _applyFilter(library.tracks);
+      filtered = _applyFilter(library.tracks, filter);
     }
 
-    final folders = library.tracks.map((e) => e.folderPath).toSet().toList()
-      ..sort();
+    final artistGroups = <String, List<Track>>{};
+    final albumGroups = <String, List<Track>>{};
+    final folderGroups = <String, List<Track>>{};
+    for (final t in library.tracks) {
+      artistGroups.putIfAbsent(t.artist, () => []).add(t);
+      albumGroups.putIfAbsent(t.album, () => []).add(t);
+      folderGroups.putIfAbsent(t.folderPath, () => []).add(t);
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -486,77 +502,102 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
-                _filterChip('全部 (${library.tracks.length})', _LibraryFilter.all),
+                _filterChip(
+                  '全部 (${library.tracks.length})',
+                  LibraryTabFilter.all,
+                  filter,
+                ),
+                const SizedBox(width: 8),
+                _filterChip(
+                  '歌手 (${artistGroups.length})',
+                  LibraryTabFilter.artists,
+                  filter,
+                ),
+                const SizedBox(width: 8),
+                _filterChip(
+                  '专辑 (${albumGroups.length})',
+                  LibraryTabFilter.albums,
+                  filter,
+                ),
+                const SizedBox(width: 8),
+                _filterChip(
+                  '文件夹 (${folderGroups.length})',
+                  LibraryTabFilter.folders,
+                  filter,
+                ),
                 const SizedBox(width: 8),
                 _filterChip(
                   'AI 歌单 (${playlistsState.playlists.length})',
-                  _LibraryFilter.playlists,
+                  LibraryTabFilter.playlists,
+                  filter,
                 ),
                 const SizedBox(width: 8),
-                _filterChip('珍藏', _LibraryFilter.favorites),
+                _filterChip('珍藏', LibraryTabFilter.favorites, filter),
                 const SizedBox(width: 8),
-                _filterChip('离线', _LibraryFilter.offline),
-                const SizedBox(width: 8),
-                _filterChip('卷宗 (${folders.length})', _LibraryFilter.folders),
+                _filterChip('离线', LibraryTabFilter.offline, filter),
               ],
             ),
           ),
 
-          if (_filter == _LibraryFilter.playlists && _selectedPlaylist != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-              child: Row(
-                children: [
-                  TextButton.icon(
-                    onPressed: () => setState(() => _selectedPlaylist = null),
-                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                    label: const Text('返回全部歌单'),
-                  ),
-                  const Spacer(),
-                  Text(
-                    '${_selectedPlaylist!.name} (${filtered.length})',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.cinnabarRed,
-                    ),
-                  ),
-                ],
-              ),
+          if (filter == LibraryTabFilter.playlists && _selectedPlaylist != null)
+            _buildDrillBackBar(
+              '返回全部歌单',
+              '${_selectedPlaylist!.name} (${filtered.length})',
+              () => setState(() => _selectedPlaylist = null),
             ),
 
-          if (_filter == _LibraryFilter.folders && folders.isNotEmpty)
-            SizedBox(
-              height: 40,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                itemCount: folders.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, i) {
-                  final folder = folders[i];
-                  final selected = _selectedFolder == folder;
-                  return ActionChip(
-                    label: Text(folder),
-                    backgroundColor: selected
-                        ? AppTheme.cinnabarRed.withValues(alpha: 0.16)
-                        : null,
-                    onPressed: () => setState(() {
-                      _selectedFolder = selected ? null : folder;
-                    }),
-                  );
-                },
-              ),
+          if (filter == LibraryTabFilter.artists && _selectedArtist != null)
+            _buildDrillBackBar(
+              '返回歌手列表',
+              '$_selectedArtist (${filtered.length})',
+              () => setState(() => _selectedArtist = null),
+            ),
+
+          if (filter == LibraryTabFilter.albums && _selectedAlbum != null)
+            _buildDrillBackBar(
+              '返回专辑列表',
+              '$_selectedAlbum (${filtered.length})',
+              () => setState(() => _selectedAlbum = null),
+            ),
+
+          if (filter == LibraryTabFilter.folders && _selectedFolder != null)
+            _buildDrillBackBar(
+              '返回文件夹列表',
+              '$_selectedFolder (${filtered.length})',
+              () => setState(() => _selectedFolder = null),
             ),
 
           const SizedBox(height: 6),
 
           Expanded(
-            child: (_filter == _LibraryFilter.playlists &&
+            child: (filter == LibraryTabFilter.playlists &&
                     _selectedPlaylist == null)
                 ? _buildPlaylistsView(playlistsState, tracksById)
-                : filtered.isEmpty
-                    ? _emptyState(config.isValid)
-                    : RefreshIndicator(
+                : (filter == LibraryTabFilter.artists &&
+                        _selectedArtist == null)
+                    ? _buildGroupedCategoryView(
+                        groups: artistGroups,
+                        emptyText: '暂无歌手分类数据',
+                        config: config,
+                        onSelect: (key) =>
+                            setState(() => _selectedArtist = key),
+                      )
+                    : (filter == LibraryTabFilter.albums &&
+                            _selectedAlbum == null)
+                        ? _buildGroupedCategoryView(
+                            groups: albumGroups,
+                            emptyText: '暂无专辑分类数据',
+                            config: config,
+                            showSubtitleArtist: true,
+                            onSelect: (key) =>
+                                setState(() => _selectedAlbum = key),
+                          )
+                        : (filter == LibraryTabFilter.folders &&
+                                _selectedFolder == null)
+                            ? _buildFolderListView(folderGroups)
+                            : filtered.isEmpty
+                                ? _emptyState(config.isValid)
+                                : RefreshIndicator(
                     onRefresh: () =>
                         ref.read(libraryProvider.notifier).syncFromWebDav(),
                     child: ListView.separated(
@@ -816,16 +857,194 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Widget _filterChip(String label, _LibraryFilter filter) {
-    final selected = _filter == filter;
+  Widget _buildDrillBackBar(
+    String backLabel,
+    String currentTitle,
+    VoidCallback onBack,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+      child: Row(
+        children: [
+          TextButton.icon(
+            onPressed: onBack,
+            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            label: Text(backLabel),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              currentTitle,
+              textAlign: TextAlign.end,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppTheme.cinnabarRed,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGroupedCategoryView({
+    required Map<String, List<Track>> groups,
+    required String emptyText,
+    required dynamic config,
+    bool showSubtitleArtist = false,
+    required ValueChanged<String> onSelect,
+  }) {
+    final q = _searchController.text.trim().toLowerCase();
+    final entries = groups.entries
+        .where((e) => q.isEmpty || e.key.toLowerCase().contains(q))
+        .toList()
+      ..sort((a, b) => b.value.length.compareTo(a.value.length));
+
+    if (entries.isEmpty) {
+      return Center(
+        child: Text(
+          emptyText,
+          style: const TextStyle(color: AppTheme.inkSecondary),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 110),
+      itemCount: entries.length,
+      separatorBuilder: (_, _) => const Divider(height: 1, indent: 68),
+      itemBuilder: (_, idx) {
+        final entry = entries[idx];
+        final sample = entry.value.first;
+        final subtitle = showSubtitleArtist
+            ? '${sample.artist} · 共 ${entry.value.length} 首'
+            : '共 ${entry.value.length} 首曲目';
+        return ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          leading: CoverArt(
+            track: sample,
+            config: config,
+            size: 48,
+            borderRadius: 10,
+          ),
+          title: Text(
+            entry.key,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppTheme.inkSecondary,
+            ),
+          ),
+          trailing: IconButton(
+            tooltip: '直接播放',
+            color: AppTheme.cinnabarRed,
+            icon: const Icon(Icons.play_circle_outline_rounded, size: 28),
+            onPressed: () =>
+                ref.read(playerProvider.notifier).playQueue(entry.value, 0),
+          ),
+          onTap: () => onSelect(entry.key),
+        );
+      },
+    );
+  }
+
+  Widget _buildFolderListView(Map<String, List<Track>> folderGroups) {
+    final q = _searchController.text.trim().toLowerCase();
+    final entries = folderGroups.entries
+        .where((e) => q.isEmpty || e.key.toLowerCase().contains(q))
+        .toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+
+    if (entries.isEmpty) {
+      return const Center(
+        child: Text(
+          '暂无文件夹数据',
+          style: TextStyle(color: AppTheme.inkSecondary),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 110),
+      itemCount: entries.length,
+      separatorBuilder: (_, _) => const Divider(height: 1, indent: 64),
+      itemBuilder: (_, idx) {
+        final entry = entries[idx];
+        final path = entry.key;
+        final parts = path.split('/').where((s) => s.isNotEmpty).toList();
+        final folderName = parts.isEmpty ? '根目录 /' : parts.last;
+        return ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          leading: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: AppTheme.jadeTeal.withValues(alpha: 0.13),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.folder_rounded,
+              color: AppTheme.jadeTeal,
+              size: 24,
+            ),
+          ),
+          title: Text(
+            folderName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(
+            '$path · ${entry.value.length} 首',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppTheme.inkSecondary,
+            ),
+          ),
+          trailing: IconButton(
+            tooltip: '播放该文件夹',
+            color: AppTheme.cinnabarRed,
+            icon: const Icon(Icons.play_circle_outline_rounded, size: 28),
+            onPressed: () =>
+                ref.read(playerProvider.notifier).playQueue(entry.value, 0),
+          ),
+          onTap: () => setState(() => _selectedFolder = path),
+        );
+      },
+    );
+  }
+
+  Widget _filterChip(
+    String label,
+    LibraryTabFilter filter,
+    LibraryTabFilter current,
+  ) {
+    final selected = current == filter;
     return ChoiceChip(
       label: Text(label),
       selected: selected,
-      onSelected: (_) => setState(() {
-        _filter = filter;
-        if (filter != _LibraryFilter.folders) _selectedFolder = null;
-        if (filter != _LibraryFilter.playlists) _selectedPlaylist = null;
-      }),
+      onSelected: (_) {
+        ref.read(libraryFilterProvider.notifier).state = filter;
+        setState(() {
+          if (filter != LibraryTabFilter.artists) _selectedArtist = null;
+          if (filter != LibraryTabFilter.albums) _selectedAlbum = null;
+          if (filter != LibraryTabFilter.folders) _selectedFolder = null;
+          if (filter != LibraryTabFilter.playlists) _selectedPlaylist = null;
+        });
+      },
     );
   }
 
