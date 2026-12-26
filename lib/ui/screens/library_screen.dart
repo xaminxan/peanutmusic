@@ -798,7 +798,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                     style: const TextStyle(
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w700,
-                                      color: Color(0xFF8B6224),
+                                      color: AppTheme.paleGold,
                                     ),
                                   ),
                                 ),

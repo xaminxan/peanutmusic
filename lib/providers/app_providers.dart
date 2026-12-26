@@ -915,7 +915,7 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
       }
       final scheme = await ColorScheme.fromImageProvider(
         provider: provider,
-        brightness: Brightness.light,
+        brightness: Brightness.dark,
       );
       if (state.currentTrack?.id == track.id) {
         state = state.copyWith(coverAccentColor: scheme.primary);

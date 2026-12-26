@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../providers/app_providers.dart';
 import '../../services/audio_player_service.dart';
 import '../../services/lyric_service.dart';
+import '../widgets/celestial_water_backdrop.dart';
 import '../widgets/cover_art.dart';
 import '../widgets/lyric_style_sheet.dart';
 import '../widgets/lyric_view.dart';
@@ -542,20 +543,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         : null;
 
     return Scaffold(
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 600),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color.lerp(AppTheme.xuanPaperDeep, accent, 0.12)!,
-              AppTheme.xuanPaperBg,
-              AppTheme.xuanPaperSurface,
-            ],
-            stops: const [0.0, 0.48, 1.0],
-          ),
-        ),
+      backgroundColor: AppTheme.deepSeaBg,
+      body: CelestialWaterBackdrop(
+        showMantraWatermark: true,
+        accentTint: style.autoAdaptCoverColor ? accent : null,
         child: SafeArea(
           child: Column(
             children: [
@@ -874,7 +865,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
                                 color: track.isLossless
-                                    ? const Color(0xFF8B6224)
+                                    ? AppTheme.paleGold
                                     : AppTheme.inkSecondary,
                               ),
                             ),
@@ -925,14 +916,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           ),
                           child: IconButton(
                             iconSize: 36,
-                            color: const Color(0xFFFFFBF4),
+                            color: const Color(0xFF0A1626),
                             icon: playerState.isBuffering
                                 ? const SizedBox(
                                     width: 24,
                                     height: 24,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2.5,
-                                      color: Color(0xFFFFFBF4),
+                                      color: Color(0xFF0A1626),
                                     ),
                                   )
                                 : Icon(

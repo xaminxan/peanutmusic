@@ -43,7 +43,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   AudioCacheStats _cacheStats =
       const AudioCacheStats(fileCount: 0, totalBytes: 0);
   AppVersionInfo _currentVersion =
-      const AppVersionInfo(versionName: '1.3.0', buildNumber: 9);
+      const AppVersionInfo(versionName: '1.4.0', buildNumber: 10);
   bool _obscurePassword = true;
   bool _obscureAiKey = true;
   String? _lastConnectionReport;

@@ -106,9 +106,9 @@ class LyricStyleConfig {
   const LyricStyleConfig({
     this.fontSize = 21.0,
     this.translationScale = 0.74,
-    this.activeColorValue = 0xFFA83B2B, // 朱砂红
-    this.inactiveColorValue = 0x886B6054, // 淡茶墨
-    this.translationColorValue = 0xFF395B55, // 松石黛青
+    this.activeColorValue = 0xFFD6C197, // 淡素金
+    this.inactiveColorValue = 0x889CB2C9, // 雾银蓝
+    this.translationColorValue = 0xFF6AB8E0, // 天河水蓝
     this.autoAdaptCoverColor = false,
     this.fontPreset = LyricFontPreset.serif,
     this.fontWeightIndex = 2,
@@ -193,10 +193,10 @@ class LyricStyleConfig {
     return LyricStyleConfig(
       fontSize: (json['fontSize'] as num?)?.toDouble() ?? 21.0,
       translationScale: (json['translationScale'] as num?)?.toDouble() ?? 0.74,
-      activeColorValue: json['activeColorValue'] as int? ?? 0xFFA83B2B,
-      inactiveColorValue: json['inactiveColorValue'] as int? ?? 0x886B6054,
+      activeColorValue: json['activeColorValue'] as int? ?? 0xFFD6C197,
+      inactiveColorValue: json['inactiveColorValue'] as int? ?? 0x889CB2C9,
       translationColorValue:
-          json['translationColorValue'] as int? ?? 0xFF395B55,
+          json['translationColorValue'] as int? ?? 0xFF6AB8E0,
       autoAdaptCoverColor: json['autoAdaptCoverColor'] as bool? ?? false,
       fontPreset: LyricFontPreset.values.firstWhere(
         (e) => e.name == fontName,

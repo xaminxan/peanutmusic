@@ -151,11 +151,11 @@ class HomeScreen extends ConsumerWidget {
                     title: '随机漫步',
                     subtitle: tracks.isEmpty
                         ? '同步曲库后畅听'
-                        : '全库随机择选 50 首',
+                        : '大海水韵 · 随机 50 首',
                     icon: Icons.shuffle_rounded,
                     gradientColors: const [
-                      Color(0xFFC84B31),
-                      Color(0xFF9F3120),
+                      Color(0xFF1F4B73),
+                      Color(0xFF132D4A),
                     ],
                     onTap: () => _startRandomWalk(context, ref, tracks),
                   ),
@@ -165,12 +165,12 @@ class HomeScreen extends ConsumerWidget {
                   child: _HeroActionCard(
                     title: '常听私藏',
                     subtitle: frequentTracks.isEmpty
-                        ? '珍藏与高频随心听'
+                        ? '天河清音 · 珍藏随心听'
                         : '已记录 ${frequentTracks.length} 首常听',
                     icon: Icons.favorite_rounded,
                     gradientColors: const [
-                      Color(0xFF2D6A6A),
-                      Color(0xFF1F4E52),
+                      Color(0xFF215A66),
+                      Color(0xFF153747),
                     ],
                     onTap: () => _playFrequentMix(context, ref, tracks),
                   ),
@@ -213,7 +213,7 @@ class HomeScreen extends ConsumerWidget {
                       icon: Icons.favorite_border_rounded,
                       label: '珍藏',
                       count: favCount,
-                      color: const Color(0xFFB44C43),
+                      color: AppTheme.paleGold,
                       onTap: () =>
                           _jumpToLibrary(ref, LibraryTabFilter.favorites),
                     ),
@@ -491,11 +491,11 @@ class _HeroActionCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(icon, color: const Color(0xFFFFFBF4), size: 24),
+                  Icon(icon, color: AppTheme.paleGold, size: 24),
                   const Spacer(),
                   const Icon(
                     Icons.play_circle_fill_rounded,
-                    color: Colors.white70,
+                    color: AppTheme.moonSilver,
                     size: 24,
                   ),
                 ],
@@ -506,7 +506,7 @@ class _HeroActionCard extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 16.5,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFFFFFBF4),
+                  color: AppTheme.moonSilver,
                 ),
               ),
               const SizedBox(height: 3),

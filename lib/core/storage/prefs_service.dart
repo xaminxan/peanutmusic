@@ -39,7 +39,7 @@ class PlaybackSnapshot {
 
 class PrefsService {
   static const _keyWebDav = 'fn_music_webdav_config';
-  static const _keyLyricStyle = 'fn_music_lyric_style_v2';
+  static const _keyLyricStyle = 'fn_music_lyric_style_v3';
   static const _keyOnlineSources = 'fn_music_online_sources';
   static const _keyAiConfig = 'fn_music_ai_config';
   static const _keyUpdateConfig = 'peanut_music_update_config';
