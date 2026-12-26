@@ -295,12 +295,15 @@ class AiSkillService {
     );
   }
 
-  /// Skill 5: 灵枢智能分卷建单 Skill
-  /// 根据已扫描的曲库，分批（每批 40 曲，带限流节流与单批容错）交由 AI 自动归类生成歌单。
+  /// Skill 5: 灵枢智能分卷建单 Skill（宁缺毋滥精选版）
+  /// 不强求归类全部几千首歌，每个分类最多精选 [maxTracksPerPlaylist]（默认 100）首最经典/最贴切的曲目，
+  /// 宁可漏选，绝不把不相关的歌曲硬塞进分类。
   Future<List<SmartPlaylist>> generateSmartPlaylistsSkill(
     AiConfig config,
     List<Track> tracks, {
     String customCategoriesHint = '',
+    int maxTracksPerPlaylist = 100,
+    int maxScanTracks = 400,
     void Function(String progress)? onProgress,
   }) async {
     if (tracks.isEmpty) {
@@ -310,33 +313,43 @@ class AiSkillService {
       throw Exception('请先在「设置 → 灵枢 AI」中启用并填写 API Key');
     }
 
+    final workingTracks = _sampleCandidates(tracks, limit: maxScanTracks);
     const batchSize = 40;
-    final totalBatches = (tracks.length / batchSize).ceil();
+    final totalBatches = (workingTracks.length / batchSize).ceil();
     final mergedByName = <String, _PlaylistAccumulator>{};
     Object? lastBatchError;
     var failedBatches = 0;
 
     final hintLine = customCategoriesHint.trim().isNotEmpty
         ? '用户特别希望包含以下分类方向：${customCategoriesHint.trim()}。'
-        : '请优先按曲风与语种划分为常见雅致分类（如：古风雅韵、华语流行、国语经典、粤语金曲、民谣轻音、欧美日韩、纯音器乐等，仅保留曲库中实际有歌的分类，4到8个为宜）。';
+        : '请优先按曲风与语种划分为常见雅致分类（如：古风雅韵、华语流行、国语经典、粤语金曲、民谣轻音、欧美日韩、纯音器乐等，仅保留曲库中真正有高匹配度代表作的分类，4到8个为宜）。';
 
     for (var batchIdx = 0; batchIdx < totalBatches; batchIdx++) {
+      // Early stop if we already have curated playlists and all reached the cap
+      if (mergedByName.length >= 3 &&
+          mergedByName.values
+              .every((acc) => acc.trackIds.length >= maxTracksPerPlaylist)) {
+        onProgress?.call('各分类已收齐精选上限（每类最多 $maxTracksPerPlaylist 首），提前完成！');
+        break;
+      }
+
       if (batchIdx > 0) {
         // Gentle pacing between batches to avoid hitting RPM/TPM rate limits
         await Future<void>.delayed(const Duration(milliseconds: 1500));
       }
 
       final start = batchIdx * batchSize;
-      final end = (start + batchSize).clamp(0, tracks.length);
-      final slice = tracks.sublist(start, end);
+      final end = (start + batchSize).clamp(0, workingTracks.length);
+      final slice = workingTracks.sublist(start, end);
 
-      final batchLabel = '第 ${batchIdx + 1}/$totalBatches 批（共 ${tracks.length} 曲）';
-      onProgress?.call('灵枢 AI 正在研读曲目并分卷：$batchLabel...');
+      final batchLabel =
+          '第 ${batchIdx + 1}/$totalBatches 批（精选抽样 ${workingTracks.length}/${tracks.length} 曲）';
+      onProgress?.call('灵枢 AI 正在精选分卷：$batchLabel...');
 
       final existingNames = mergedByName.keys.toList();
       final existingHint = existingNames.isEmpty
           ? ''
-          : '前面批次已创建的歌单名有：${existingNames.join("、")}，同类歌曲请尽量复用这些歌单名以自动合并。';
+          : '前面批次已创建的歌单名有：${existingNames.join("、")}，同类精品请优先复用这些歌单名以合并（已满 $maxTracksPerPlaylist 首的分类可不再追加）。';
 
       final catalogBuffer = StringBuffer();
       for (var i = 0; i < slice.length; i++) {
@@ -348,17 +361,18 @@ class AiSkillService {
         final raw = await _chat(
           config,
           systemPrompt:
-              '你是一位精通音乐分类与东方美学的乐律策展人。请将用户提供的歌曲列表（每行格式：序号|歌名|歌手|专辑）自动归纳为多个歌单。\n'
+              '你是一位极其严谨的音乐策展人。请从候选歌曲列表（每行格式：序号|歌名|歌手|专辑）中，按【宁缺毋滥、精准优先】原则挑选真正经典且高度贴合的歌曲归入对应歌单。\n'
               '$hintLine\n'
               '$existingHint\n'
-              '规则：\n'
-              '1. 一首歌可以归入 1~2 个最贴切的歌单，尽量让每首歌都有归属；\n'
-              '2. 歌单名称简洁有质感（2~6个字，如「古风雅韵」「国语经典」「华语流行」）；\n'
-              '3. 为每个歌单配一个 2~4 字的玄学/意境标签（moodTag，如「清风」「怀旧」「红尘」「竹林」）和一句简短寄语（description，25字以内）；\n'
-              '4. 只输出严格合法的 JSON 数组，不要任何 Markdown 围栏或多余说明：\n'
-              '[{"name":"古风雅韵","moodTag":"竹林听雨","description":"古韵悠长，一曲入画","indices":[0,3,5]}]',
+              '严格规则：\n'
+              '1. 宁可漏选，绝不要把风格不符、冷门杂音或拿不准的歌曲硬塞进不相关的分类！不符合任何分类的歌曲请直接跳过；\n'
+              '2. 例如「经典」只选真正公认的经典代表作，「古风」只选纯正古风/国风曲目，每个分类最终最多保留 $maxTracksPerPlaylist 首精选；\n'
+              '3. 歌单名称简洁有质感（2~6个字，如「古风雅韵」「国语经典」「华语流行」）；\n'
+              '4. 为每个歌单配一个 2~4 字的意境标签（moodTag）和一句简短寄语（description，25字以内）；\n'
+              '5. 只输出严格合法的 JSON 数组，不要任何 Markdown 围栏或多余说明：\n'
+              '[{"name":"国语经典","moodTag":"岁月留声","description":"百听不厌的华语时代金曲","indices":[0,3,5]}]',
           userPrompt: catalogBuffer.toString(),
-          temperature: 0.25,
+          temperature: 0.2,
           onStatus: (status) => onProgress?.call('$batchLabel：$status'),
         );
 
@@ -382,6 +396,7 @@ class AiSkillService {
             acc.description = desc;
           }
           for (final idxVal in rawIndices) {
+            if (acc.trackIds.length >= maxTracksPerPlaylist) break;
             final idx =
                 idxVal is int ? idxVal : int.tryParse(idxVal.toString());
             if (idx != null && idx >= 0 && idx < slice.length) {
@@ -392,7 +407,7 @@ class AiSkillService {
       } catch (e) {
         failedBatches++;
         lastBatchError = e;
-        onProgress?.call('$batchLabel 失败，已保留已完成成果并继续下一批...');
+        onProgress?.call('$batchLabel 失败，已保留已完成精选并继续下一批...');
       }
     }
 
@@ -400,15 +415,16 @@ class AiSkillService {
     final result = mergedByName.values
         .where((e) => e.trackIds.isNotEmpty)
         .map((e) {
+          final cappedIds = e.trackIds.take(maxTracksPerPlaylist).toList();
           final id = md5.convert(utf8.encode('ai_pl_${e.name}')).toString();
           return SmartPlaylist(
             id: id,
             name: e.name,
             description: e.description.isEmpty
-                ? '灵枢 AI 自动归类收录 ${e.trackIds.length} 曲'
+                ? '灵枢 AI 严选收录 ${cappedIds.length} 首代表作'
                 : e.description,
             moodTag: e.moodTag,
-            trackIds: e.trackIds.toList(),
+            trackIds: cappedIds,
             isAiGenerated: true,
             updatedAt: now,
           );
@@ -424,7 +440,7 @@ class AiSkillService {
     }
     if (failedBatches > 0) {
       onProgress?.call(
-        '已完成建单（其中 $failedBatches/$totalBatches 批因限流/异常跳过，其余已保留）',
+        '已完成精选建单（其中 $failedBatches/$totalBatches 批因限流/异常跳过，其余已保留）',
       );
     }
     return result;
@@ -471,13 +487,21 @@ class AiSkillService {
     if (all.length <= limit) return all;
     final picked = <Track>[];
     final seen = <String>{};
-    // Prioritize favorites first (up to 40)
-    for (final t in all) {
-      if (t.isFavorite && picked.length < 40) {
-        picked.add(t);
-        seen.add(t.id);
-      }
+
+    // 1. Prioritize frequently played & favorite tracks first (up to 1/3 of limit)
+    final priorityCap = (limit / 3).floor();
+    final engaged = all.where((t) => t.playCount > 0 || t.isFavorite).toList()
+      ..sort((a, b) {
+        final scoreA = a.playCount * 3 + (a.isFavorite ? 5 : 0);
+        final scoreB = b.playCount * 3 + (b.isFavorite ? 5 : 0);
+        return scoreB.compareTo(scoreA);
+      });
+    for (final t in engaged) {
+      if (picked.length >= priorityCap) break;
+      if (seen.add(t.id)) picked.add(t);
     }
+
+    // 2. Evenly sample across the rest of the library
     final remaining = all.where((t) => !seen.contains(t.id)).toList();
     final slots = limit - picked.length;
     if (slots > 0 && remaining.isNotEmpty) {
@@ -491,6 +515,123 @@ class AiSkillService {
       }
     }
     return picked;
+  }
+
+  /// Skill 8: 个人常听习惯同类歌单
+  /// 基于用户的播放次数与收藏记录，精准提炼听歌偏好，从曲库中精选最多 [maxTracks] 首最合胃口的同类歌曲。
+  Future<SmartPlaylist> generateHabitTastePlaylistSkill(
+    AiConfig config,
+    List<Track> allTracks, {
+    int maxTracks = 80,
+    void Function(String progress)? onProgress,
+  }) async {
+    if (allTracks.isEmpty) {
+      throw Exception('曲库为空，请先同步扫描 WebDAV 音乐');
+    }
+    if (!config.isReady) {
+      throw Exception('请先在「设置 → 灵枢 AI」中启用并填写 API Key');
+    }
+
+    final habitSeeds = allTracks
+        .where((t) => t.playCount > 0 || t.isFavorite)
+        .toList()
+      ..sort((a, b) {
+        final scoreA = a.playCount * 3 + (a.isFavorite ? 5 : 0);
+        final scoreB = b.playCount * 3 + (b.isFavorite ? 5 : 0);
+        if (scoreB != scoreA) return scoreB.compareTo(scoreA);
+        return b.lastPlayedAt.compareTo(a.lastPlayedAt);
+      });
+
+    if (habitSeeds.isEmpty) {
+      throw Exception('暂未记录到你的常听或收藏习惯，先听几首或收藏几首喜欢的歌再来试试吧');
+    }
+
+    final topSeeds = habitSeeds.take(20).toList();
+    final seedSummary = StringBuffer();
+    for (final t in topSeeds) {
+      final tag = [
+        if (t.playCount > 0) '听过${t.playCount}次',
+        if (t.isFavorite) '已收藏',
+      ].join('·');
+      seedSummary.writeln('- ${t.title} | ${t.artist} | ${t.album} ($tag)');
+    }
+
+    // Sample up to 240 candidate tracks across library (in 3 batches of 80 or 4 of 60)
+    final candidates = _sampleCandidates(allTracks, limit: 240);
+    const batchSize = 60;
+    final totalBatches = (candidates.length / batchSize).ceil();
+    final selectedIds = <String>{
+      // Always include top 10 most-played/favorited seeds first
+      ...topSeeds.take(10).map((t) => t.id),
+    };
+    var playlistTitle = '私藏知音 · 常听同韵';
+    var playlistIntro = '根据你的常听与收藏偏好精准严选';
+    var moodTag = '知音';
+
+    for (var b = 0; b < totalBatches; b++) {
+      if (selectedIds.length >= maxTracks) break;
+      if (b > 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
+      }
+      final start = b * batchSize;
+      final end = (start + batchSize).clamp(0, candidates.length);
+      final slice = candidates.sublist(start, end);
+
+      onProgress?.call('正在按你的常听口味精准挑歌（第 ${b + 1}/$totalBatches 批）...');
+
+      final catalog = StringBuffer();
+      for (var i = 0; i < slice.length; i++) {
+        final t = slice[i];
+        catalog.writeln('$i|${t.title}|${t.artist}|${t.album}');
+      }
+
+      try {
+        final raw = await _chat(
+          config,
+          systemPrompt:
+              '你是懂用户品味的私人音乐策展人。请根据用户「最常听/收藏的歌曲画像」，从候选曲库（格式：序号|歌名|歌手|专辑）中【严格挑选】与用户口味高度一致的同类歌曲。\n'
+              '规则：\n'
+              '1. 宁缺毋滥：只选在曲风、年代、歌手气质或情绪上与用户常听偏好高度吻合的歌曲，不相关的直接跳过；\n'
+              '2. 给这份私人偏好歌单起一个雅致贴切的名字（title，4~8字）、2~4字标签（moodTag）和一句品味总结（intro，30字以内）；\n'
+              '3. 只输出严格合法 JSON 对象：\n'
+              '{"title":"私藏知音","moodTag":"知音","intro":"偏爱深情华语与温润国风","indices":[1,4,8]}',
+          userPrompt:
+              '【我的常听与收藏画像】\n${seedSummary.toString()}\n【候选曲库】\n${catalog.toString()}',
+          temperature: 0.25,
+          onStatus: (s) => onProgress?.call('第 ${b + 1}/$totalBatches 批：$s'),
+        );
+
+        final map = parseCuratedJson(raw);
+        if (b == 0) {
+          final t = (map['title'] ?? '').toString().trim();
+          final intro = (map['intro'] ?? '').toString().trim();
+          final tag = (map['moodTag'] ?? '').toString().trim();
+          if (t.isNotEmpty) playlistTitle = t;
+          if (intro.isNotEmpty) playlistIntro = intro;
+          if (tag.isNotEmpty) moodTag = tag;
+        }
+        final rawIndices = map['indices'] as List<dynamic>? ?? const [];
+        for (final v in rawIndices) {
+          if (selectedIds.length >= maxTracks) break;
+          final idx = v is int ? v : int.tryParse(v.toString());
+          if (idx != null && idx >= 0 && idx < slice.length) {
+            selectedIds.add(slice[idx].id);
+          }
+        }
+      } catch (_) {
+        // Continue to next batch so already-matched tracks are preserved
+      }
+    }
+
+    return SmartPlaylist(
+      id: 'ai_habit_taste_playlist',
+      name: playlistTitle,
+      description: playlistIntro,
+      moodTag: moodTag,
+      trackIds: selectedIds.take(maxTracks).toList(),
+      isAiGenerated: true,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    );
   }
 
   /// Skill 6: 一句话场景点歌 / 灵枢 DJ

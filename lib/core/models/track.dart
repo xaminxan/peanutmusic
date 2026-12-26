@@ -15,6 +15,8 @@ class Track {
   final String? localCoverPath;
   final bool isFavorite;
   final bool isScraped;
+  final int playCount;
+  final int lastPlayedAt;
   final int updatedAt;
 
   const Track({
@@ -34,6 +36,8 @@ class Track {
     this.localCoverPath,
     this.isFavorite = false,
     this.isScraped = false,
+    this.playCount = 0,
+    this.lastPlayedAt = 0,
     this.updatedAt = 0,
   });
 
@@ -92,6 +96,8 @@ class Track {
     String? localCoverPath,
     bool? isFavorite,
     bool? isScraped,
+    int? playCount,
+    int? lastPlayedAt,
     int? updatedAt,
   }) {
     return Track(
@@ -111,6 +117,8 @@ class Track {
       localCoverPath: localCoverPath ?? this.localCoverPath,
       isFavorite: isFavorite ?? this.isFavorite,
       isScraped: isScraped ?? this.isScraped,
+      playCount: playCount ?? this.playCount,
+      lastPlayedAt: lastPlayedAt ?? this.lastPlayedAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
@@ -132,6 +140,8 @@ class Track {
         'local_cover_path': localCoverPath,
         'is_favorite': isFavorite ? 1 : 0,
         'is_scraped': isScraped ? 1 : 0,
+        'play_count': playCount,
+        'last_played_at': lastPlayedAt,
         'updated_at': updatedAt,
       };
 
@@ -152,6 +162,8 @@ class Track {
         localCoverPath: map['local_cover_path'] as String?,
         isFavorite: (map['is_favorite'] as int? ?? 0) == 1,
         isScraped: (map['is_scraped'] as int? ?? 0) == 1,
+        playCount: map['play_count'] as int? ?? 0,
+        lastPlayedAt: map['last_played_at'] as int? ?? 0,
         updatedAt: map['updated_at'] as int? ?? 0,
       );
 }

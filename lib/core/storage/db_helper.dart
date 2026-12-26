@@ -16,7 +16,7 @@ class DbHelper {
     final fullPath = p.join(dbPath, 'fn_music_library.db');
     _db = await openDatabase(
       fullPath,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await _createTracksTable(db);
         await _createPlaylistsTable(db);
@@ -24,6 +24,14 @@ class DbHelper {
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await _createPlaylistsTable(db);
+        }
+        if (oldVersion < 3) {
+          await db.execute(
+            'ALTER TABLE tracks ADD COLUMN play_count INTEGER DEFAULT 0',
+          );
+          await db.execute(
+            'ALTER TABLE tracks ADD COLUMN last_played_at INTEGER DEFAULT 0',
+          );
         }
       },
     );
@@ -49,6 +57,8 @@ class DbHelper {
         local_cover_path TEXT,
         is_favorite INTEGER DEFAULT 0,
         is_scraped INTEGER DEFAULT 0,
+        play_count INTEGER DEFAULT 0,
+        last_played_at INTEGER DEFAULT 0,
         updated_at INTEGER DEFAULT 0
       )
     ''');
@@ -110,6 +120,14 @@ class DbHelper {
     );
   }
 
+  Future<void> recordTrackPlay(String trackId, int timestampMs) async {
+    final db = await database;
+    await db.rawUpdate(
+      'UPDATE tracks SET play_count = COALESCE(play_count, 0) + 1, last_played_at = ? WHERE id = ?',
+      [timestampMs, trackId],
+    );
+  }
+
   Future<void> updateLocalAudioPath(String trackId, String? localPath) async {
     final db = await database;
     await db.update(
@@ -145,6 +163,15 @@ class DbHelper {
         );
       }
     });
+  }
+
+  Future<void> upsertPlaylist(SmartPlaylist playlist) async {
+    final db = await database;
+    await db.insert(
+      'playlists',
+      playlist.toDbMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   Future<void> deletePlaylist(String id) async {

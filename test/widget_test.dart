@@ -76,4 +76,20 @@ void main() {
     expect(curated['title'], '雨夜清听');
     expect(curated['indices'], [0, 2, 5]);
   });
+
+  test('Track persists playCount and lastPlayedAt for listening habits', () {
+    const t = Track(
+      id: 't1',
+      title: '七里香',
+      artist: '周杰伦',
+      album: '七里香',
+      remotePath: '/Music/七里香.flac',
+      folderPath: '/Music',
+      playCount: 7,
+      lastPlayedAt: 1700000000000,
+    );
+    final restored = Track.fromDbMap(t.toDbMap());
+    expect(restored.playCount, 7);
+    expect(restored.lastPlayedAt, 1700000000000);
+  });
 }

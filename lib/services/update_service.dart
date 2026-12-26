@@ -60,12 +60,12 @@ class UpdateService {
           await _channel.invokeMapMethod<String, dynamic>('getAppVersion');
       if (map != null) {
         return AppVersionInfo(
-          versionName: (map['versionName'] ?? '1.0.3').toString(),
-          buildNumber: (map['buildNumber'] as num?)?.toInt() ?? 4,
+          versionName: (map['versionName'] ?? '1.0.4').toString(),
+          buildNumber: (map['buildNumber'] as num?)?.toInt() ?? 5,
         );
       }
     } catch (_) {}
-    return const AppVersionInfo(versionName: '1.0.3', buildNumber: 4);
+    return const AppVersionInfo(versionName: '1.0.4', buildNumber: 5);
   }
 
   Dio _createDio({bool allowBadCert = true}) {

@@ -264,6 +264,8 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
             artist: old.isScraped && !t.isScraped ? old.artist : t.artist,
             album: old.isScraped && !t.isScraped ? old.album : t.album,
             isScraped: t.isScraped || old.isScraped,
+            playCount: old.playCount,
+            lastPlayedAt: old.lastPlayedAt,
           );
         }).toList();
       }
@@ -310,6 +312,20 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       tracks: [
         for (final t in state.tracks)
           if (t.id == track.id) t.copyWith(isFavorite: nextVal) else t,
+      ],
+    );
+  }
+
+  Future<void> recordPlay(String trackId) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await DbHelper.instance.recordTrackPlay(trackId, now);
+    state = state.copyWith(
+      tracks: [
+        for (final t in state.tracks)
+          if (t.id == trackId)
+            t.copyWith(playCount: t.playCount + 1, lastPlayedAt: now)
+          else
+            t,
       ],
     );
   }
@@ -459,6 +475,7 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
 
     try {
       await _ref.read(audioPlayerServiceProvider).playTrack(track, config);
+      unawaited(_ref.read(libraryProvider.notifier).recordPlay(track.id));
     } catch (e) {
       state = state.copyWith(errorMessage: '播放失败: $e');
     }
@@ -770,6 +787,50 @@ class PlaylistsNotifier extends StateNotifier<PlaylistsState> {
         isGenerating: false,
         progressText: '',
         errorMessage: 'AI 建单失败：$e',
+      );
+    }
+  }
+
+  Future<void> generateHabitPlaylistWithAi({int maxTracks = 80}) async {
+    final tracks = _ref.read(libraryProvider).tracks;
+    final aiConfig = _ref.read(aiConfigProvider);
+    if (tracks.isEmpty) {
+      state = state.copyWith(errorMessage: '请先扫描同步曲库，再生成偏好歌单');
+      return;
+    }
+    if (!aiConfig.isReady) {
+      state = state.copyWith(errorMessage: '请先在「设置 → 灵枢 AI」中开启并填写 API Key');
+      return;
+    }
+
+    state = state.copyWith(
+      isGenerating: true,
+      progressText: '正在分析你的常听习惯与收藏画像...',
+      errorMessage: null,
+    );
+    try {
+      final playlist = await _ref
+          .read(aiSkillServiceProvider)
+          .generateHabitTastePlaylistSkill(
+            aiConfig,
+            tracks,
+            maxTracks: maxTracks,
+            onProgress: (msg) {
+              state = state.copyWith(progressText: msg);
+            },
+          );
+      await DbHelper.instance.upsertPlaylist(playlist);
+      final saved = await DbHelper.instance.getAllPlaylists();
+      state = state.copyWith(
+        playlists: saved,
+        isGenerating: false,
+        progressText: '已生成个人常听同类歌单「${playlist.name}」（${playlist.trackIds.length} 首）',
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isGenerating: false,
+        progressText: '',
+        errorMessage: '偏好歌单生成失败：$e',
       );
     }
   }

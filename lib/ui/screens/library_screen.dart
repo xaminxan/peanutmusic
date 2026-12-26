@@ -192,15 +192,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'AI 将自动研读已扫描的全部曲目，按曲风、语种与意境自动归类生成歌单。',
+              '遵循「宁缺毋滥、精准优先」原则：每个分类最多精选 100 首最经典/最贴切的歌曲，不强塞无关曲目；也可直接根据你的常听/收藏习惯生成专属同类歌单。',
               style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: hintCtrl,
               decoration: const InputDecoration(
-                labelText: '偏好分类（可留空由 AI 自由归纳）',
-                hintText: '如：古风、流行、国语、经典、粤语、深夜听',
+                labelText: '偏好分类（精选分类建单时生效）',
+                hintText: '如：古风、流行、国语、经典、粤语',
               ),
             ),
           ],
@@ -210,6 +210,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             onPressed: () => Navigator.pop(ctx),
             child: const Text('取消'),
           ),
+          OutlinedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              ref.read(playlistsProvider.notifier).generateHabitPlaylistWithAi();
+            },
+            child: const Text('按常听习惯建单'),
+          ),
           FilledButton(
             onPressed: () {
               Navigator.pop(ctx);
@@ -217,7 +224,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   .read(playlistsProvider.notifier)
                   .generateWithAi(customHint: hintCtrl.text.trim());
             },
-            child: const Text('开始建单'),
+            child: const Text('精选分类建单'),
           ),
         ],
       ),
