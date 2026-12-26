@@ -1,0 +1,53 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fn_music/core/models/track.dart';
+import 'package:fn_music/core/models/update_config.dart';
+import 'package:fn_music/services/lyric_service.dart';
+import 'package:fn_music/services/update_service.dart';
+
+void main() {
+  test('Track.parseFileName parses artist and title cleanly', () {
+    final res = Track.parseFileName('01. 周杰伦 - 七里香.flac');
+    expect(res.artist, '周杰伦');
+    expect(res.title, '七里香');
+  });
+
+  test('LyricService.parseLrc merges bilingual lines and respects offset', () {
+    const raw = '''
+[ti:Test]
+[offset:500]
+[00:10.00]Hello world
+[00:10.00]你好世界
+[00:20.50]Second line
+''';
+    final doc = LyricService.parseLrc(raw);
+    expect(doc.isSynced, isTrue);
+    expect(doc.offsetMs, 500);
+    expect(doc.lines.length, 2);
+    expect(doc.lines.first.text, 'Hello world');
+    expect(doc.lines.first.translation, '你好世界');
+    expect(
+      LyricService.findActiveIndex(doc, const Duration(seconds: 21), 0),
+      1,
+    );
+  });
+
+  test('UpdateService.isNewerVersion compares semver correctly', () {
+    expect(UpdateService.isNewerVersion('v1.0.2', '1.0.1'), isTrue);
+    expect(UpdateService.isNewerVersion('1.1.0', '1.0.9'), isTrue);
+    expect(UpdateService.isNewerVersion('v1.0.1', '1.0.1'), isFalse);
+    expect(UpdateService.isNewerVersion('1.0.0', '1.0.1'), isFalse);
+  });
+
+  test('UpdateConfig defaults to GitHub repo and migrates legacy json', () {
+    const cfg = UpdateConfig();
+    expect(cfg.sourceType, UpdateSourceType.github);
+    expect(cfg.githubRepo, 'xaminxan/peanutmusic');
+
+    final migrated = UpdateConfig.fromJson(const {
+      'useWebDavSource': true,
+      'webDavUpdateDir': '/MyUpdates',
+    });
+    expect(migrated.sourceType, UpdateSourceType.webDav);
+    expect(migrated.webDavUpdateDir, '/MyUpdates');
+  });
+}

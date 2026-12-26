@@ -1,0 +1,6 @@
+{
+  "version": "1.0.2",
+  "buildNumber": 3,
+  "apkPath": "app-release.apk",
+  "notes": "1. 优化歌词同步流畅度\n2. 新增花生音乐在线直装更新"
+}

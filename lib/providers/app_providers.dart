@@ -1,0 +1,786 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:just_audio/just_audio.dart';
+
+import '../core/models/ai_config.dart';
+import '../core/models/lyric_model.dart';
+import '../core/models/online_source.dart';
+import '../core/models/playlist.dart';
+import '../core/models/track.dart';
+import '../core/models/update_config.dart';
+import '../core/models/webdav_config.dart';
+import '../core/storage/db_helper.dart';
+import '../core/storage/prefs_service.dart';
+import '../core/theme/app_theme.dart';
+import '../services/ai_skill_service.dart';
+import '../services/audio_player_service.dart';
+import '../services/download_service.dart';
+import '../services/lyric_service.dart';
+import '../services/scraper_service.dart';
+import '../services/update_service.dart';
+import '../services/webdav_service.dart';
+
+// ── Services ─────────────────────────────────────────────────────────────────
+
+final prefsServiceProvider = Provider((ref) => PrefsService());
+final webDavServiceProvider = Provider((ref) => WebDavService());
+final aiSkillServiceProvider = Provider((ref) => AiSkillService());
+final updateServiceProvider = Provider((ref) => UpdateService());
+final lyricServiceProvider =
+    Provider((ref) => LyricService(ref.read(webDavServiceProvider)));
+final scraperServiceProvider = Provider(
+  (ref) => ScraperService(
+    ref.read(webDavServiceProvider),
+    ref.read(lyricServiceProvider),
+    ref.read(aiSkillServiceProvider),
+  ),
+);
+final downloadServiceProvider = Provider(
+  (ref) => DownloadService(
+    ref.read(webDavServiceProvider),
+    ref.read(lyricServiceProvider),
+  ),
+);
+final audioPlayerServiceProvider = Provider((ref) {
+  final service = AudioPlayerService();
+  ref.onDispose(service.dispose);
+  return service;
+});
+
+// ── Preloaded Initial Config Providers (overridden in main.dart) ─────────────
+
+final initialWebDavConfigProvider = Provider<WebDavConfig>(
+  (_) => const WebDavConfig(),
+);
+final initialAiConfigProvider = Provider<AiConfig>(
+  (_) => const AiConfig(),
+);
+final initialLyricStyleProvider = Provider<LyricStyleConfig>(
+  (_) => const LyricStyleConfig(),
+);
+final initialOnlineSourcesProvider = Provider<List<CustomMusicSource>>(
+  (_) => const [CustomMusicSource.itunesBuiltin],
+);
+final initialUpdateConfigProvider = Provider<UpdateConfig>(
+  (_) => const UpdateConfig(),
+);
+
+class UpdateConfigNotifier extends StateNotifier<UpdateConfig> {
+  final PrefsService _prefs;
+  UpdateConfigNotifier(this._prefs, super.initial);
+
+  Future<void> save(UpdateConfig config) async {
+    state = config;
+    await _prefs.saveUpdateConfig(config);
+  }
+}
+
+final updateConfigProvider =
+    StateNotifierProvider<UpdateConfigNotifier, UpdateConfig>(
+  (ref) => UpdateConfigNotifier(
+    ref.read(prefsServiceProvider),
+    ref.read(initialUpdateConfigProvider),
+  ),
+);
+
+// ── WebDAV Config ────────────────────────────────────────────────────────────
+
+class WebDavConfigNotifier extends StateNotifier<WebDavConfig> {
+  final PrefsService _prefs;
+  WebDavConfigNotifier(this._prefs, super.initial);
+
+  Future<void> save(WebDavConfig config) async {
+    state = config;
+    await _prefs.saveWebDavConfig(config);
+  }
+}
+
+final webDavConfigProvider =
+    StateNotifierProvider<WebDavConfigNotifier, WebDavConfig>(
+  (ref) => WebDavConfigNotifier(
+    ref.read(prefsServiceProvider),
+    ref.read(initialWebDavConfigProvider),
+  ),
+);
+
+// ── AI Config ────────────────────────────────────────────────────────────────
+
+class AiConfigNotifier extends StateNotifier<AiConfig> {
+  final PrefsService _prefs;
+  AiConfigNotifier(this._prefs, super.initial);
+
+  Future<void> save(AiConfig config) async {
+    state = config;
+    await _prefs.saveAiConfig(config);
+  }
+}
+
+final aiConfigProvider = StateNotifierProvider<AiConfigNotifier, AiConfig>(
+  (ref) => AiConfigNotifier(
+    ref.read(prefsServiceProvider),
+    ref.read(initialAiConfigProvider),
+  ),
+);
+
+// ── Lyric Style Config ───────────────────────────────────────────────────────
+
+class LyricStyleNotifier extends StateNotifier<LyricStyleConfig> {
+  final PrefsService _prefs;
+  LyricStyleNotifier(this._prefs, super.initial);
+
+  Future<void> update(LyricStyleConfig style) async {
+    state = style;
+    await _prefs.saveLyricStyle(style);
+  }
+
+  Future<void> reset() async {
+    const defaults = LyricStyleConfig();
+    state = defaults;
+    await _prefs.saveLyricStyle(defaults);
+  }
+}
+
+final lyricStyleProvider =
+    StateNotifierProvider<LyricStyleNotifier, LyricStyleConfig>(
+  (ref) => LyricStyleNotifier(
+    ref.read(prefsServiceProvider),
+    ref.read(initialLyricStyleProvider),
+  ),
+);
+
+// ── Custom Online Sources ────────────────────────────────────────────────────
+
+class OnlineSourcesNotifier extends StateNotifier<List<CustomMusicSource>> {
+  final PrefsService _prefs;
+  OnlineSourcesNotifier(this._prefs, super.initial);
+
+  Future<void> addSource(CustomMusicSource source) async {
+    final next = [...state, source];
+    state = next;
+    await _prefs.saveOnlineSources(next);
+  }
+
+  Future<void> toggleSource(String id) async {
+    final next = [
+      for (final s in state)
+        if (s.id == id)
+          CustomMusicSource(
+            id: s.id,
+            name: s.name,
+            searchUrlTemplate: s.searchUrlTemplate,
+            resultsField: s.resultsField,
+            titleField: s.titleField,
+            artistField: s.artistField,
+            albumField: s.albumField,
+            urlField: s.urlField,
+            coverField: s.coverField,
+            enabled: !s.enabled,
+          )
+        else
+          s,
+    ];
+    state = next;
+    await _prefs.saveOnlineSources(next);
+  }
+}
+
+final onlineSourcesProvider =
+    StateNotifierProvider<OnlineSourcesNotifier, List<CustomMusicSource>>(
+  (ref) => OnlineSourcesNotifier(
+    ref.read(prefsServiceProvider),
+    ref.read(initialOnlineSourcesProvider),
+  ),
+);
+
+// ── Library State ────────────────────────────────────────────────────────────
+
+class LibraryState {
+  final List<Track> tracks;
+  final bool isScanning;
+  final String scanStatus;
+  final String? errorMessage;
+
+  const LibraryState({
+    this.tracks = const [],
+    this.isScanning = false,
+    this.scanStatus = '',
+    this.errorMessage,
+  });
+
+  LibraryState copyWith({
+    List<Track>? tracks,
+    bool? isScanning,
+    String? scanStatus,
+    String? errorMessage,
+  }) {
+    return LibraryState(
+      tracks: tracks ?? this.tracks,
+      isScanning: isScanning ?? this.isScanning,
+      scanStatus: scanStatus ?? this.scanStatus,
+      errorMessage: errorMessage,
+    );
+  }
+}
+
+class LibraryNotifier extends StateNotifier<LibraryState> {
+  final Ref _ref;
+  LibraryNotifier(this._ref) : super(const LibraryState()) {
+    loadLocalTracks();
+  }
+
+  Future<void> loadLocalTracks() async {
+    final list = await DbHelper.instance.getAllTracks();
+    state = state.copyWith(tracks: list);
+  }
+
+  Future<void> syncFromWebDav() async {
+    final config = _ref.read(webDavConfigProvider);
+    if (!config.isValid) {
+      state = state.copyWith(errorMessage: '请先在「设置」中配置 WebDAV 服务器连接');
+      return;
+    }
+    state = state.copyWith(
+      isScanning: true,
+      scanStatus: '正在连接 WebDAV 服务器...',
+      errorMessage: null,
+    );
+    try {
+      final existing = {for (final t in state.tracks) t.id: t};
+
+      List<Track> mergeBatch(List<Track> batch) {
+        return batch.map((t) {
+          final old = existing[t.id];
+          if (old == null) return t;
+          return t.copyWith(
+            isFavorite: old.isFavorite,
+            localAudioPath: old.localAudioPath,
+            coverUrl: t.coverUrl ?? old.coverUrl,
+            title: old.isScraped && !t.isScraped ? old.title : t.title,
+            artist: old.isScraped && !t.isScraped ? old.artist : t.artist,
+            album: old.isScraped && !t.isScraped ? old.album : t.album,
+            isScraped: t.isScraped || old.isScraped,
+          );
+        }).toList();
+      }
+
+      await _ref.read(webDavServiceProvider).scanMusicLibrary(
+        config,
+        onProgress: (dir, count) {
+          state = state.copyWith(
+            scanStatus: '正在寻音 $dir（已录 $count 曲）',
+          );
+        },
+        onBatchFound: (batch) async {
+          final mergedBatch = mergeBatch(batch);
+          await DbHelper.instance.upsertTracks(mergedBatch);
+          final liveList = await DbHelper.instance.getAllTracks();
+          state = state.copyWith(tracks: liveList);
+        },
+      );
+
+      final fresh = await DbHelper.instance.getAllTracks();
+      state = state.copyWith(
+        tracks: fresh,
+        isScanning: false,
+        scanStatus: '藏曲同步完毕，共收录 ${fresh.length} 曲',
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isScanning: false,
+        scanStatus: '',
+        errorMessage: '扫描失败: $e',
+      );
+    }
+  }
+
+  Future<void> upsertTrack(Track track) async {
+    await DbHelper.instance.upsertTrack(track);
+    await loadLocalTracks();
+  }
+
+  Future<void> toggleFavorite(Track track) async {
+    final nextVal = !track.isFavorite;
+    await DbHelper.instance.toggleFavorite(track.id, nextVal);
+    state = state.copyWith(
+      tracks: [
+        for (final t in state.tracks)
+          if (t.id == track.id) t.copyWith(isFavorite: nextVal) else t,
+      ],
+    );
+  }
+
+  Future<ScrapeResult> scrapeSingleTrack(Track track) async {
+    final config = _ref.read(webDavConfigProvider);
+    final aiConfig = _ref.read(aiConfigProvider);
+    final result = await _ref.read(scraperServiceProvider).scrapeTrack(
+          track,
+          config,
+          aiConfig: aiConfig,
+        );
+    await DbHelper.instance.upsertTrack(result.updatedTrack);
+    await loadLocalTracks();
+    return result;
+  }
+
+  Future<void> downloadTrackOffline(Track track) async {
+    final config = _ref.read(webDavConfigProvider);
+    final savePath = await _ref
+        .read(downloadServiceProvider)
+        .downloadWebDavTrackOffline(track, config);
+    await DbHelper.instance.updateLocalAudioPath(track.id, savePath);
+    await loadLocalTracks();
+  }
+}
+
+final libraryProvider = StateNotifierProvider<LibraryNotifier, LibraryState>(
+  (ref) => LibraryNotifier(ref),
+);
+
+// ── Player & Dynamic Lyrics State ────────────────────────────────────────────
+
+class PlayerControllerState {
+  final List<Track> queue;
+  final int currentIndex;
+  final PlayRepeatMode repeatMode;
+  final bool isPlaying;
+  final bool isBuffering;
+  final Duration position;
+  final Duration duration;
+  final LyricDocument lyrics;
+  final bool isLoadingLyrics;
+  final Color coverAccentColor;
+  final String? errorMessage;
+
+  const PlayerControllerState({
+    this.queue = const [],
+    this.currentIndex = -1,
+    this.repeatMode = PlayRepeatMode.all,
+    this.isPlaying = false,
+    this.isBuffering = false,
+    this.position = Duration.zero,
+    this.duration = Duration.zero,
+    this.lyrics = const LyricDocument(),
+    this.isLoadingLyrics = false,
+    this.coverAccentColor = AppTheme.cinnabarRed,
+    this.errorMessage,
+  });
+
+  Track? get currentTrack =>
+      (currentIndex >= 0 && currentIndex < queue.length)
+          ? queue[currentIndex]
+          : null;
+
+  PlayerControllerState copyWith({
+    List<Track>? queue,
+    int? currentIndex,
+    PlayRepeatMode? repeatMode,
+    bool? isPlaying,
+    bool? isBuffering,
+    Duration? position,
+    Duration? duration,
+    LyricDocument? lyrics,
+    bool? isLoadingLyrics,
+    Color? coverAccentColor,
+    String? errorMessage,
+  }) {
+    return PlayerControllerState(
+      queue: queue ?? this.queue,
+      currentIndex: currentIndex ?? this.currentIndex,
+      repeatMode: repeatMode ?? this.repeatMode,
+      isPlaying: isPlaying ?? this.isPlaying,
+      isBuffering: isBuffering ?? this.isBuffering,
+      position: position ?? this.position,
+      duration: duration ?? this.duration,
+      lyrics: lyrics ?? this.lyrics,
+      isLoadingLyrics: isLoadingLyrics ?? this.isLoadingLyrics,
+      coverAccentColor: coverAccentColor ?? this.coverAccentColor,
+      errorMessage: errorMessage,
+    );
+  }
+}
+
+class PlayerController extends StateNotifier<PlayerControllerState> {
+  final Ref _ref;
+  final List<StreamSubscription<dynamic>> _subs = [];
+  final Random _random = Random();
+
+  PlayerController(this._ref) : super(const PlayerControllerState()) {
+    final audio = _ref.read(audioPlayerServiceProvider);
+    _subs.add(
+      audio.positionStream.listen((pos) {
+        state = state.copyWith(position: pos);
+      }),
+    );
+    _subs.add(
+      audio.durationStream.listen((dur) {
+        if (dur != null) {
+          state = state.copyWith(duration: dur);
+        }
+      }),
+    );
+    _subs.add(
+      audio.playerStateStream.listen((ps) {
+        final buffering = ps.processingState == ProcessingState.loading ||
+            ps.processingState == ProcessingState.buffering;
+        state = state.copyWith(
+          isPlaying: ps.playing,
+          isBuffering: buffering,
+        );
+        if (ps.processingState == ProcessingState.completed) {
+          _handleTrackCompleted();
+        }
+      }),
+    );
+  }
+
+  Future<void> playQueue(List<Track> tracks, int index) async {
+    if (tracks.isEmpty || index < 0 || index >= tracks.length) return;
+    state = state.copyWith(
+      queue: tracks,
+      currentIndex: index,
+      errorMessage: null,
+      position: Duration.zero,
+    );
+    await _startCurrentTrack();
+  }
+
+  Future<void> _startCurrentTrack() async {
+    final track = state.currentTrack;
+    if (track == null) return;
+    final config = _ref.read(webDavConfigProvider);
+
+    unawaited(_loadLyrics(track, config));
+    unawaited(_extractCoverAccent(track, config));
+
+    try {
+      await _ref.read(audioPlayerServiceProvider).playTrack(track, config);
+    } catch (e) {
+      state = state.copyWith(errorMessage: '播放失败: $e');
+    }
+  }
+
+  Future<void> _loadLyrics(Track track, WebDavConfig config) async {
+    state = state.copyWith(
+      isLoadingLyrics: true,
+      lyrics: const LyricDocument(),
+    );
+    final doc = await _ref
+        .read(lyricServiceProvider)
+        .loadLyricsForTrack(track, config);
+    if (state.currentTrack?.id == track.id) {
+      state = state.copyWith(lyrics: doc, isLoadingLyrics: false);
+    }
+  }
+
+  Future<void> reloadCurrentLyrics({bool forceOnline = false}) async {
+    final track = state.currentTrack;
+    if (track == null) return;
+    final config = _ref.read(webDavConfigProvider);
+    state = state.copyWith(isLoadingLyrics: true);
+
+    if (forceOnline) {
+      final raw = await _ref.read(lyricServiceProvider).fetchOnlineLyrics(
+            title: track.title,
+            artist: track.artist,
+            album: track.album,
+          );
+      if (raw != null && raw.trim().isNotEmpty) {
+        final doc =
+            LyricService.parseLrc(raw, source: LyricSource.onlineScraped);
+        state = state.copyWith(lyrics: doc, isLoadingLyrics: false);
+        return;
+      }
+    }
+
+    final doc = await _ref
+        .read(lyricServiceProvider)
+        .loadLyricsForTrack(track, config);
+    state = state.copyWith(lyrics: doc, isLoadingLyrics: false);
+  }
+
+  Future<String> aiTranslateCurrentLyrics() async {
+    final raw = state.lyrics.rawLrc;
+    if (raw == null || raw.trim().isEmpty) {
+      throw Exception('当前暂无可翻译的 LRC 歌词');
+    }
+    final aiConfig = _ref.read(aiConfigProvider);
+    final translated = await _ref
+        .read(aiSkillServiceProvider)
+        .translateLyricsSkill(aiConfig, raw);
+    final doc = LyricService.parseLrc(
+      translated,
+      source: LyricSource.aiEnhanced,
+    );
+    state = state.copyWith(lyrics: doc);
+    return '灵枢 AI 双语译注已完成';
+  }
+
+  Future<void> _extractCoverAccent(Track track, WebDavConfig config) async {
+    try {
+      ImageProvider? provider;
+      if (track.localCoverPath != null &&
+          await File(track.localCoverPath!).exists()) {
+        provider = FileImage(File(track.localCoverPath!));
+      } else if (track.coverRemotePath != null && config.isValid) {
+        provider = CachedNetworkImageProvider(
+          config.buildUrl(track.coverRemotePath!),
+          headers: config.authHeaders,
+        );
+      } else if (track.coverUrl != null && track.coverUrl!.isNotEmpty) {
+        provider = CachedNetworkImageProvider(track.coverUrl!);
+      }
+      if (provider == null) {
+        state = state.copyWith(coverAccentColor: AppTheme.cinnabarRed);
+        return;
+      }
+      final scheme = await ColorScheme.fromImageProvider(
+        provider: provider,
+        brightness: Brightness.light,
+      );
+      if (state.currentTrack?.id == track.id) {
+        state = state.copyWith(coverAccentColor: scheme.primary);
+      }
+    } catch (_) {
+      state = state.copyWith(coverAccentColor: AppTheme.cinnabarRed);
+    }
+  }
+
+  Future<void> togglePlayPause() async {
+    await _ref.read(audioPlayerServiceProvider).togglePlayPause();
+  }
+
+  Future<void> seek(Duration pos) async {
+    await _ref.read(audioPlayerServiceProvider).seek(pos);
+  }
+
+  Future<void> next() async {
+    if (state.queue.isEmpty) return;
+    int nextIdx;
+    if (state.repeatMode == PlayRepeatMode.shuffle && state.queue.length > 1) {
+      do {
+        nextIdx = _random.nextInt(state.queue.length);
+      } while (nextIdx == state.currentIndex);
+    } else {
+      nextIdx = (state.currentIndex + 1) % state.queue.length;
+    }
+    state = state.copyWith(currentIndex: nextIdx, position: Duration.zero);
+    await _startCurrentTrack();
+  }
+
+  Future<void> previous() async {
+    if (state.queue.isEmpty) return;
+    if (state.position.inSeconds > 3) {
+      await seek(Duration.zero);
+      return;
+    }
+    final prevIdx =
+        (state.currentIndex - 1 + state.queue.length) % state.queue.length;
+    state = state.copyWith(currentIndex: prevIdx, position: Duration.zero);
+    await _startCurrentTrack();
+  }
+
+  void cycleRepeatMode() {
+    final values = PlayRepeatMode.values;
+    final next = values[(state.repeatMode.index + 1) % values.length];
+    state = state.copyWith(repeatMode: next);
+  }
+
+  void updateCurrentTrackMetadata(Track updated) {
+    final nextQueue = [
+      for (final t in state.queue)
+        if (t.id == updated.id) updated else t,
+    ];
+    state = state.copyWith(queue: nextQueue);
+  }
+
+  Future<void> _handleTrackCompleted() async {
+    if (state.repeatMode == PlayRepeatMode.one) {
+      await seek(Duration.zero);
+      await _ref.read(audioPlayerServiceProvider).rawPlayer.play();
+    } else {
+      await next();
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    super.dispose();
+  }
+}
+
+final playerProvider =
+    StateNotifierProvider<PlayerController, PlayerControllerState>(
+  (ref) => PlayerController(ref),
+);
+
+// ── Download Queue State ─────────────────────────────────────────────────────
+
+class DownloadQueueNotifier extends StateNotifier<List<DownloadTaskItem>> {
+  final Ref _ref;
+  DownloadQueueNotifier(this._ref) : super(const []);
+
+  Future<void> enqueueOnlineDownload(OnlineTrack online) async {
+    final task = DownloadTaskItem(
+      id: online.id,
+      title: online.title,
+      artist: online.artist,
+      status: DownloadStatus.queued,
+    );
+    state = [task, ...state.where((e) => e.id != online.id)];
+
+    try {
+      final config = _ref.read(webDavConfigProvider);
+      final downloadedTrack =
+          await _ref.read(downloadServiceProvider).downloadOnlineTrack(
+        online,
+        config,
+        onProgress: (progress, status) {
+          _updateTask(
+            online.id,
+            progress: progress,
+            status: status,
+          );
+        },
+      );
+      await _ref.read(libraryProvider.notifier).upsertTrack(downloadedTrack);
+      _updateTask(
+        online.id,
+        progress: 1.0,
+        status: DownloadStatus.completed,
+        message: config.isValid && config.autoUploadDownloads
+            ? '已下载并同步回 WebDAV'
+            : '已下载到本地曲库',
+      );
+    } catch (e) {
+      _updateTask(
+        online.id,
+        status: DownloadStatus.failed,
+        message: e.toString(),
+      );
+    }
+  }
+
+  void _updateTask(
+    String id, {
+    double? progress,
+    DownloadStatus? status,
+    String? message,
+  }) {
+    state = [
+      for (final item in state)
+        if (item.id == id)
+          item.copyWith(progress: progress, status: status, message: message)
+        else
+          item,
+    ];
+  }
+}
+
+final downloadQueueProvider =
+    StateNotifierProvider<DownloadQueueNotifier, List<DownloadTaskItem>>(
+  (ref) => DownloadQueueNotifier(ref),
+);
+
+// ── AI Smart Playlists State ─────────────────────────────────────────────────
+
+class PlaylistsState {
+  final List<SmartPlaylist> playlists;
+  final bool isGenerating;
+  final String progressText;
+  final String? errorMessage;
+
+  const PlaylistsState({
+    this.playlists = const [],
+    this.isGenerating = false,
+    this.progressText = '',
+    this.errorMessage,
+  });
+
+  PlaylistsState copyWith({
+    List<SmartPlaylist>? playlists,
+    bool? isGenerating,
+    String? progressText,
+    String? errorMessage,
+  }) {
+    return PlaylistsState(
+      playlists: playlists ?? this.playlists,
+      isGenerating: isGenerating ?? this.isGenerating,
+      progressText: progressText ?? this.progressText,
+      errorMessage: errorMessage,
+    );
+  }
+}
+
+class PlaylistsNotifier extends StateNotifier<PlaylistsState> {
+  final Ref _ref;
+  PlaylistsNotifier(this._ref) : super(const PlaylistsState()) {
+    loadPlaylists();
+  }
+
+  Future<void> loadPlaylists() async {
+    final list = await DbHelper.instance.getAllPlaylists();
+    state = state.copyWith(playlists: list);
+  }
+
+  Future<void> generateWithAi({String customHint = ''}) async {
+    final tracks = _ref.read(libraryProvider).tracks;
+    final aiConfig = _ref.read(aiConfigProvider);
+    if (tracks.isEmpty) {
+      state = state.copyWith(errorMessage: '请先扫描同步曲库，再生成 AI 歌单');
+      return;
+    }
+    if (!aiConfig.isReady) {
+      state = state.copyWith(errorMessage: '请先在「设置 → 灵枢 AI」中开启并填写 API Key');
+      return;
+    }
+
+    state = state.copyWith(
+      isGenerating: true,
+      progressText: '正在唤醒灵枢 AI 研读曲库...',
+      errorMessage: null,
+    );
+    try {
+      final generated = await _ref
+          .read(aiSkillServiceProvider)
+          .generateSmartPlaylistsSkill(
+            aiConfig,
+            tracks,
+            customCategoriesHint: customHint,
+            onProgress: (msg) {
+              state = state.copyWith(progressText: msg);
+            },
+          );
+      await DbHelper.instance.replaceAiPlaylists(generated);
+      final saved = await DbHelper.instance.getAllPlaylists();
+      state = state.copyWith(
+        playlists: saved,
+        isGenerating: false,
+        progressText: '已自动生成 ${saved.length} 个雅集歌单',
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isGenerating: false,
+        progressText: '',
+        errorMessage: 'AI 建单失败：$e',
+      );
+    }
+  }
+
+  Future<void> deletePlaylist(String id) async {
+    await DbHelper.instance.deletePlaylist(id);
+    await loadPlaylists();
+  }
+}
+
+final playlistsProvider =
+    StateNotifierProvider<PlaylistsNotifier, PlaylistsState>(
+  (ref) => PlaylistsNotifier(ref),
+);
