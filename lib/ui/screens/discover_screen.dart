@@ -73,15 +73,22 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
       _scrapeProgressText = '准备刮削 ${tracks.length} 首曲目...';
     });
     var successCount = 0;
+    final aiEnabled = ref.read(aiConfigProvider).isReady;
     for (var i = 0; i < tracks.length; i++) {
       final t = tracks[i];
       if (!mounted) break;
       setState(() {
         _scrapeProgressText = '(${i + 1}/${tracks.length}) 正在刮削: ${t.title}';
       });
-      final res =
-          await ref.read(libraryProvider.notifier).scrapeSingleTrack(t);
-      if (res.metadataMatched || res.lyricMatched) successCount++;
+      try {
+        final res =
+            await ref.read(libraryProvider.notifier).scrapeSingleTrack(t);
+        if (res.metadataMatched || res.lyricMatched) successCount++;
+      } catch (_) {}
+      // Gentle pacing when AI is enabled to avoid hitting per-minute rate limits
+      if (aiEnabled && i + 1 < tracks.length) {
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+      }
     }
     if (mounted) {
       setState(() {

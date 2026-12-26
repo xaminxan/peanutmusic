@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fn_music/core/models/track.dart';
 import 'package:fn_music/core/models/update_config.dart';
+import 'package:fn_music/services/ai_skill_service.dart';
 import 'package:fn_music/services/lyric_service.dart';
 import 'package:fn_music/services/update_service.dart';
 
@@ -49,5 +50,24 @@ void main() {
     });
     expect(migrated.sourceType, UpdateSourceType.webDav);
     expect(migrated.webDavUpdateDir, '/MyUpdates');
+  });
+
+  test('AiSkillService parses Retry-After and formats HTTP errors', () {
+    expect(AiSkillService.parseRetryAfterSeconds('5'), 5);
+    expect(AiSkillService.parseRetryAfterSeconds('120'), 30);
+    expect(AiSkillService.parseRetryAfterSeconds(null), isNull);
+
+    expect(
+      AiSkillService.formatHttpError(429, 'rate limit exceeded'),
+      contains('每分钟限流'),
+    );
+    expect(
+      AiSkillService.formatHttpError(402, null),
+      contains('余额不足'),
+    );
+    expect(
+      AiSkillService.formatHttpError(401, null),
+      contains('API Key 无效'),
+    );
   });
 }

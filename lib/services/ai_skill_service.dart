@@ -22,57 +22,166 @@ class AiCleanedMetadata {
 }
 
 /// 灵枢 AI · 乐律 Skill 引擎（OpenAI 兼容协议）
-/// 支持：智能洗名刮削 Skill、歌词双语翻译 Skill、玄学乐评卦象 Skill、WebDAV 排障 Skill
+/// 支持：智能洗名刮削 Skill、歌词双语翻译 Skill、玄学乐评卦象 Skill、WebDAV 排障 Skill、智能分卷建单 Skill
+/// 内置 429 限流指数退避重试、单批容错与清晰中文错误提示。
 class AiSkillService {
+  static const int maxRetries = 3;
+
   final Dio _dio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(seconds: 60),
+      receiveTimeout: const Duration(seconds: 120),
+      validateStatus: (_) => true,
     ),
   );
+
+  /// Parse Retry-After header (seconds) with sane bounds [1, 30].
+  static int? parseRetryAfterSeconds(String? headerVal) {
+    if (headerVal == null || headerVal.trim().isEmpty) return null;
+    final secs = int.tryParse(headerVal.trim());
+    if (secs != null && secs > 0) {
+      return secs.clamp(1, 30);
+    }
+    return null;
+  }
+
+  /// Convert HTTP status + optional API error message into clear Chinese guidance.
+  static String formatHttpError(int statusCode, String? serverMsg) {
+    final detail =
+        (serverMsg != null && serverMsg.trim().isNotEmpty) ? '（${serverMsg.trim()}）' : '';
+    switch (statusCode) {
+      case 401:
+        return 'API Key 无效或已过期（HTTP 401）$detail，请检查「设置 → 灵枢 AI」';
+      case 402:
+        return 'API 账户余额不足（HTTP 402）$detail，请先充值后再试';
+      case 403:
+        return '当前 API Key 无权访问该模型（HTTP 403）$detail';
+      case 404:
+        return '模型名称或 API Base URL 不存在（HTTP 404）$detail';
+      case 429:
+        return '触发 API 每分钟限流（HTTP 429）$detail，已自动重试仍受限，请稍等片刻再试';
+      case 500:
+      case 502:
+      case 503:
+      case 504:
+        return 'AI 服务端暂时繁忙或不可用（HTTP $statusCode）$detail，请稍后重试';
+      default:
+        return 'AI 请求失败（HTTP $statusCode）$detail';
+    }
+  }
+
+  static String? _extractServerErrorMessage(dynamic rawData) {
+    try {
+      final data = rawData is String ? jsonDecode(rawData) : rawData;
+      if (data is Map<String, dynamic>) {
+        final err = data['error'];
+        if (err is Map<String, dynamic> && err['message'] != null) {
+          return err['message'].toString();
+        }
+        if (data['message'] != null) {
+          return data['message'].toString();
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static bool _isRetryableStatus(int code) =>
+      code == 429 || code == 500 || code == 502 || code == 503 || code == 504;
+
+  static bool _isRetryableDioError(DioException e) =>
+      e.type == DioExceptionType.connectionTimeout ||
+      e.type == DioExceptionType.sendTimeout ||
+      e.type == DioExceptionType.receiveTimeout ||
+      e.type == DioExceptionType.connectionError;
 
   Future<String> _chat(
     AiConfig config, {
     required String systemPrompt,
     required String userPrompt,
     double temperature = 0.3,
+    void Function(String status)? onStatus,
   }) async {
     if (!config.isReady) {
       throw Exception('请先在「设置 → 灵枢 AI」中开启并填写 API Key');
     }
-    final resp = await _dio.post<dynamic>(
-      '${config.normalizedBaseUrl}/chat/completions',
-      options: Options(
-        headers: {
-          'Authorization': 'Bearer ${config.apiKey.trim()}',
-          'Content-Type': 'application/json',
-        },
-      ),
-      data: {
-        'model': config.model.trim(),
-        'temperature': temperature,
-        'messages': [
-          {'role': 'system', 'content': systemPrompt},
-          {'role': 'user', 'content': userPrompt},
-        ],
-      },
-    );
 
-    final data = resp.data is String
-        ? jsonDecode(resp.data as String)
-        : resp.data;
-    if (data is Map<String, dynamic>) {
-      final choices = data['choices'] as List<dynamic>?;
-      if (choices != null && choices.isNotEmpty) {
-        final msg = (choices.first as Map<String, dynamic>)['message']
-            as Map<String, dynamic>?;
-        final content = msg?['content']?.toString().trim();
-        if (content != null && content.isNotEmpty) {
-          return content;
+    Exception? lastError;
+
+    for (var attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        final resp = await _dio.post<dynamic>(
+          '${config.normalizedBaseUrl}/chat/completions',
+          options: Options(
+            headers: {
+              'Authorization': 'Bearer ${config.apiKey.trim()}',
+              'Content-Type': 'application/json',
+            },
+          ),
+          data: {
+            'model': config.model.trim(),
+            'temperature': temperature,
+            'messages': [
+              {'role': 'system', 'content': systemPrompt},
+              {'role': 'user', 'content': userPrompt},
+            ],
+          },
+        );
+
+        final statusCode = resp.statusCode ?? 0;
+        if (statusCode == 200) {
+          final data = resp.data is String
+              ? jsonDecode(resp.data as String)
+              : resp.data;
+          if (data is Map<String, dynamic>) {
+            final choices = data['choices'] as List<dynamic>?;
+            if (choices != null && choices.isNotEmpty) {
+              final msg = (choices.first as Map<String, dynamic>)['message']
+                  as Map<String, dynamic>?;
+              final content = msg?['content']?.toString().trim();
+              if (content != null && content.isNotEmpty) {
+                return content;
+              }
+            }
+          }
+          throw Exception('AI 返回内容为空');
         }
+
+        final serverMsg = _extractServerErrorMessage(resp.data);
+        lastError = Exception(formatHttpError(statusCode, serverMsg));
+
+        if (_isRetryableStatus(statusCode) && attempt < maxRetries) {
+          final retryAfter =
+              parseRetryAfterSeconds(resp.headers.value('retry-after'));
+          final waitSecs = retryAfter ?? (3 * (1 << attempt)); // 3s, 6s, 12s
+          final reason = statusCode == 429 ? '触发每分钟限流' : '服务端繁忙($statusCode)';
+          onStatus?.call(
+            '$reason，等待 ${waitSecs}s 后自动重试（第 ${attempt + 1}/$maxRetries 次）...',
+          );
+          await Future<void>.delayed(Duration(seconds: waitSecs));
+          continue;
+        }
+        throw lastError;
+      } on DioException catch (e) {
+        final isTimeout = e.type == DioExceptionType.connectionTimeout ||
+            e.type == DioExceptionType.receiveTimeout ||
+            e.type == DioExceptionType.sendTimeout;
+        lastError = Exception(
+          isTimeout ? 'AI 响应超时，请稍后重试或切换更快的模型' : '网络请求异常：${e.message ?? e.type}',
+        );
+        if (_isRetryableDioError(e) && attempt < maxRetries) {
+          final waitSecs = 3 * (1 << attempt);
+          onStatus?.call(
+            '${isTimeout ? "响应超时" : "网络波动"}，等待 ${waitSecs}s 后自动重试（第 ${attempt + 1}/$maxRetries 次）...',
+          );
+          await Future<void>.delayed(Duration(seconds: waitSecs));
+          continue;
+        }
+        throw lastError;
       }
     }
-    throw Exception('AI 返回内容为空');
+
+    throw lastError ?? Exception('AI 调用失败，请稍后重试');
   }
 
   /// Skill 1: 智能清洗杂乱的 NAS 音乐文件名，输出精准标准元数据与搜索词
@@ -175,7 +284,7 @@ class AiSkillService {
   }
 
   /// Skill 5: 灵枢智能分卷建单 Skill
-  /// 根据已扫描的曲库，分批交由 AI 自动归类生成「古风」「流行」「国语」「经典」等歌单。
+  /// 根据已扫描的曲库，分批（每批 40 曲，带限流节流与单批容错）交由 AI 自动归类生成歌单。
   Future<List<SmartPlaylist>> generateSmartPlaylistsSkill(
     AiConfig config,
     List<Track> tracks, {
@@ -189,22 +298,28 @@ class AiSkillService {
       throw Exception('请先在「设置 → 灵枢 AI」中启用并填写 API Key');
     }
 
-    const batchSize = 100;
+    const batchSize = 40;
     final totalBatches = (tracks.length / batchSize).ceil();
     final mergedByName = <String, _PlaylistAccumulator>{};
+    Object? lastBatchError;
+    var failedBatches = 0;
 
     final hintLine = customCategoriesHint.trim().isNotEmpty
         ? '用户特别希望包含以下分类方向：${customCategoriesHint.trim()}。'
         : '请优先按曲风与语种划分为常见雅致分类（如：古风雅韵、华语流行、国语经典、粤语金曲、民谣轻音、欧美日韩、纯音器乐等，仅保留曲库中实际有歌的分类，4到8个为宜）。';
 
     for (var batchIdx = 0; batchIdx < totalBatches; batchIdx++) {
+      if (batchIdx > 0) {
+        // Gentle pacing between batches to avoid hitting RPM/TPM rate limits
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+      }
+
       final start = batchIdx * batchSize;
       final end = (start + batchSize).clamp(0, tracks.length);
       final slice = tracks.sublist(start, end);
 
-      onProgress?.call(
-        '灵枢 AI 正在研读曲目并分卷（第 ${batchIdx + 1}/$totalBatches 批，共 ${tracks.length} 曲）...',
-      );
+      final batchLabel = '第 ${batchIdx + 1}/$totalBatches 批（共 ${tracks.length} 曲）';
+      onProgress?.call('灵枢 AI 正在研读曲目并分卷：$batchLabel...');
 
       final existingNames = mergedByName.keys.toList();
       final existingHint = existingNames.isEmpty
@@ -217,47 +332,55 @@ class AiSkillService {
         catalogBuffer.writeln('$i|${t.title}|${t.artist}|${t.album}');
       }
 
-      final raw = await _chat(
-        config,
-        systemPrompt:
-            '你是一位精通音乐分类与东方美学的乐律策展人。请将用户提供的歌曲列表（每行格式：序号|歌名|歌手|专辑）自动归纳为多个歌单。\n'
-            '$hintLine\n'
-            '$existingHint\n'
-            '规则：\n'
-            '1. 一首歌可以归入 1~2 个最贴切的歌单，尽量让每首歌都有归属；\n'
-            '2. 歌单名称简洁有质感（2~6个字，如「古风雅韵」「国语经典」「华语流行」）；\n'
-            '3. 为每个歌单配一个 2~4 字的玄学/意境标签（moodTag，如「清风」「怀旧」「红尘」「竹林」）和一句简短寄语（description，25字以内）；\n'
-            '4. 只输出严格合法的 JSON 数组，不要任何 Markdown 围栏或多余说明：\n'
-            '[{"name":"古风雅韵","moodTag":"竹林听雨","description":"古韵悠长，一曲入画","indices":[0,3,5]}]',
-        userPrompt: catalogBuffer.toString(),
-        temperature: 0.25,
-      );
-
-      final parsedList = _parsePlaylistJsonArray(raw);
-      for (final item in parsedList) {
-        final name = (item['name'] ?? '').toString().trim();
-        if (name.isEmpty) continue;
-        final desc = (item['description'] ?? '').toString().trim();
-        final tag = (item['moodTag'] ?? '雅集').toString().trim();
-        final rawIndices = item['indices'] as List<dynamic>? ?? const [];
-
-        final acc = mergedByName.putIfAbsent(
-          name,
-          () => _PlaylistAccumulator(
-            name: name,
-            description: desc,
-            moodTag: tag.isEmpty ? '雅集' : tag,
-          ),
+      try {
+        final raw = await _chat(
+          config,
+          systemPrompt:
+              '你是一位精通音乐分类与东方美学的乐律策展人。请将用户提供的歌曲列表（每行格式：序号|歌名|歌手|专辑）自动归纳为多个歌单。\n'
+              '$hintLine\n'
+              '$existingHint\n'
+              '规则：\n'
+              '1. 一首歌可以归入 1~2 个最贴切的歌单，尽量让每首歌都有归属；\n'
+              '2. 歌单名称简洁有质感（2~6个字，如「古风雅韵」「国语经典」「华语流行」）；\n'
+              '3. 为每个歌单配一个 2~4 字的玄学/意境标签（moodTag，如「清风」「怀旧」「红尘」「竹林」）和一句简短寄语（description，25字以内）；\n'
+              '4. 只输出严格合法的 JSON 数组，不要任何 Markdown 围栏或多余说明：\n'
+              '[{"name":"古风雅韵","moodTag":"竹林听雨","description":"古韵悠长，一曲入画","indices":[0,3,5]}]',
+          userPrompt: catalogBuffer.toString(),
+          temperature: 0.25,
+          onStatus: (status) => onProgress?.call('$batchLabel：$status'),
         );
-        if (acc.description.isEmpty && desc.isNotEmpty) {
-          acc.description = desc;
-        }
-        for (final idxVal in rawIndices) {
-          final idx = idxVal is int ? idxVal : int.tryParse(idxVal.toString());
-          if (idx != null && idx >= 0 && idx < slice.length) {
-            acc.trackIds.add(slice[idx].id);
+
+        final parsedList = _parsePlaylistJsonArray(raw);
+        for (final item in parsedList) {
+          final name = (item['name'] ?? '').toString().trim();
+          if (name.isEmpty) continue;
+          final desc = (item['description'] ?? '').toString().trim();
+          final tag = (item['moodTag'] ?? '雅集').toString().trim();
+          final rawIndices = item['indices'] as List<dynamic>? ?? const [];
+
+          final acc = mergedByName.putIfAbsent(
+            name,
+            () => _PlaylistAccumulator(
+              name: name,
+              description: desc,
+              moodTag: tag.isEmpty ? '雅集' : tag,
+            ),
+          );
+          if (acc.description.isEmpty && desc.isNotEmpty) {
+            acc.description = desc;
+          }
+          for (final idxVal in rawIndices) {
+            final idx =
+                idxVal is int ? idxVal : int.tryParse(idxVal.toString());
+            if (idx != null && idx >= 0 && idx < slice.length) {
+              acc.trackIds.add(slice[idx].id);
+            }
           }
         }
+      } catch (e) {
+        failedBatches++;
+        lastBatchError = e;
+        onProgress?.call('$batchLabel 失败，已保留已完成成果并继续下一批...');
       }
     }
 
@@ -282,7 +405,15 @@ class AiSkillService {
       ..sort((a, b) => b.trackIds.length.compareTo(a.trackIds.length));
 
     if (result.isEmpty) {
+      if (lastBatchError != null) {
+        throw lastBatchError;
+      }
       throw Exception('AI 未能解析出有效歌单，请稍后重试或检查模型响应');
+    }
+    if (failedBatches > 0) {
+      onProgress?.call(
+        '已完成建单（其中 $failedBatches/$totalBatches 批因限流/异常跳过，其余已保留）',
+      );
     }
     return result;
   }
