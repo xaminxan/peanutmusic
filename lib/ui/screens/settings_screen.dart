@@ -43,7 +43,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   AudioCacheStats _cacheStats =
       AudioCacheStats(fileCount: 0, totalBytes: 0);
   AppVersionInfo _currentVersion =
-      AppVersionInfo(versionName: '1.4.2', buildNumber: 12);
+      AppVersionInfo(versionName: '1.4.3', buildNumber: 13);
   bool _obscurePassword = true;
   bool _obscureAiKey = true;
   String? _lastConnectionReport;

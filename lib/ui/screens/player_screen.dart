@@ -257,6 +257,34 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                 _openAiDivination(track);
               },
             ),
+            if (ref.read(aiConfigProvider).isReady &&
+                !playerState.lyrics.isEmpty)
+              ListTile(
+                leading: Icon(Icons.translate_rounded, color: AppTheme.jadeTeal),
+                title: Text('AI 双语译注当前歌词'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('正在为当前歌词生成双语译注...')),
+                  );
+                  try {
+                    final msg = await ref
+                        .read(playerProvider.notifier)
+                        .aiTranslateCurrentLyrics();
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(msg)),
+                      );
+                    }
+                  } catch (e) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('$e')),
+                      );
+                    }
+                  }
+                },
+              ),
             ListTile(
               leading: Icon(Icons.text_format_rounded),
               title: Text('词卷墨色与字体'),

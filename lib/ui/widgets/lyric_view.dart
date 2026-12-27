@@ -24,7 +24,6 @@ class _LyricViewState extends ConsumerState<LyricView> {
   final Map<int, GlobalKey> _lineKeys = {};
   int _lastActiveIndex = -1;
   bool _userDragging = false;
-  bool _translating = false;
   Timer? _resumeAutoScrollTimer;
 
   @override
@@ -48,33 +47,10 @@ class _LyricViewState extends ConsumerState<LyricView> {
     }
   }
 
-  Future<void> _triggerAiTranslate() async {
-    if (_translating) return;
-    setState(() => _translating = true);
-    try {
-      final msg =
-          await ref.read(playerProvider.notifier).aiTranslateCurrentLyrics();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg)),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _translating = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final playerState = ref.watch(playerProvider);
     final style = ref.watch(lyricStyleProvider);
-    final aiConfig = ref.watch(aiConfigProvider);
     final doc = playerState.lyrics;
 
     if (playerState.isLoadingLyrics) {
@@ -138,61 +114,7 @@ class _LyricViewState extends ConsumerState<LyricView> {
         ? playerState.coverAccentColor
         : style.activeColor;
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-          child: Row(
-            children: [
-              Flexible(
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppTheme.xuanPaperCard,
-                    border: Border.all(color: AppTheme.inkBorder),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    doc.sourceLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: AppTheme.inkSecondary,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(width: 6),
-              if (aiConfig.isReady)
-                TextButton.icon(
-                  onPressed: _translating ? null : _triggerAiTranslate,
-                  icon: _translating
-                      ? SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(Icons.translate_rounded, size: 16),
-                  label: Text('AI 译注'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppTheme.jadeTeal,
-                  ),
-                ),
-              TextButton.icon(
-                onPressed: widget.onOpenStyleSettings,
-                icon: Icon(Icons.palette_outlined, size: 17),
-                label: Text('墨色与字体'),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppTheme.inkPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: NotificationListener<UserScrollNotification>(
+    return NotificationListener<UserScrollNotification>(
             onNotification: (notification) {
               _userDragging = true;
               _resumeAutoScrollTimer?.cancel();
@@ -285,9 +207,6 @@ class _LyricViewState extends ConsumerState<LyricView> {
                 },
               ),
             ),
-          ),
-        ),
-      ],
-    );
+          );
   }
 }
