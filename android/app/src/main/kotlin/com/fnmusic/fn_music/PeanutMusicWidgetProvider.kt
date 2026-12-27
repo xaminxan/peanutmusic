@@ -47,7 +47,7 @@ class PeanutMusicWidgetProvider : AppWidgetProvider() {
             audioManager.dispatchMediaKeyEvent(
                 KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0)
             )
-        } catch (_) {}
+        } catch (_: Exception) {}
     }
 
     companion object {
