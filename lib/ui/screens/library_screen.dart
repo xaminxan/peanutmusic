@@ -236,9 +236,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     super.dispose();
   }
 
-  List<Track> _applyFilter(List<Track> all, LibraryTabFilter filter) {
+  List<Track> _applyFilter(
+    List<Track> all,
+    LibraryTabFilter filter,
+    LibrarySortMode sortMode,
+  ) {
     final q = _searchController.text.trim().toLowerCase();
-    return all.where((t) {
+    final list = all.where((t) {
       if (filter == LibraryTabFilter.favorites && !t.isFavorite) return false;
       if (filter == LibraryTabFilter.offline && !t.isDownloaded) return false;
       if (filter == LibraryTabFilter.artists &&
@@ -261,6 +265,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           t.artist.toLowerCase().contains(q) ||
           t.album.toLowerCase().contains(q);
     }).toList();
+
+    switch (sortMode) {
+      case LibrarySortMode.playCount:
+        list.sort((a, b) => b.playCount.compareTo(a.playCount));
+        break;
+      case LibrarySortMode.recentPlayed:
+        list.sort((a, b) => b.lastPlayedAt.compareTo(a.lastPlayedAt));
+        break;
+      case LibrarySortMode.artist:
+        list.sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
+        break;
+      case LibrarySortMode.title:
+        list.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+        break;
+    }
+    return list;
   }
 
   void _showAddToPlaylistSheet(Track track) {
@@ -504,6 +524,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final config = ref.watch(webDavConfigProvider);
     final currentTrackId = ref.watch(playerProvider).currentTrack?.id;
     final filter = ref.watch(libraryFilterProvider);
+    final sortMode = ref.watch(librarySortProvider);
     final tracksById = {for (final t in library.tracks) t.id: t};
 
     final List<Track> filtered;
@@ -512,9 +533,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           .map((id) => tracksById[id])
           .whereType<Track>()
           .toList();
-      filtered = _applyFilter(plTracks, filter);
+      filtered = _applyFilter(plTracks, filter, sortMode);
     } else {
-      filtered = _applyFilter(library.tracks, filter);
+      filtered = _applyFilter(library.tracks, filter, sortMode);
     }
 
     final artistGroups = <String, List<Track>>{};
@@ -682,6 +703,41 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       ),
                     ),
                   ),
+                  PopupMenuButton<LibrarySortMode>(
+                    tooltip: '排序方式',
+                    initialValue: sortMode,
+                    onSelected: (m) =>
+                        ref.read(librarySortProvider.notifier).state = m,
+                    itemBuilder: (_) => LibrarySortMode.values
+                        .map(
+                          (m) => PopupMenuItem(
+                            value: m,
+                            child: Text(m.label),
+                          ),
+                        )
+                        .toList(),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.sort_rounded,
+                            size: 16,
+                            color: AppTheme.inkSecondary,
+                          ),
+                          SizedBox(width: 3),
+                          Text(
+                            sortMode.label,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.inkSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                   if (filtered.isNotEmpty)
                     TextButton.icon(
                       onPressed: () => ref
@@ -760,7 +816,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                 : RefreshIndicator(
                     onRefresh: () =>
                         ref.read(libraryProvider.notifier).syncFromWebDav(),
-                    child: ListView.separated(
+                    child: Scrollbar(
+                      interactive: true,
+                      thickness: 5,
+                      radius: Radius.circular(6),
+                      child: ListView.separated(
                       padding: const EdgeInsets.only(bottom: 110),
                       itemCount: filtered.length,
                       separatorBuilder: (_, _) => Divider(
@@ -861,6 +921,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               .playQueue(filtered, index),
                         );
                       },
+                    ),
                     ),
                   ),
           ),

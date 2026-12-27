@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,8 +22,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
 
   List<OnlineTrack> _results = const [];
   bool _searching = false;
-  bool _batchScraping = false;
-  String _scrapeProgressText = '';
 
   @override
   void initState() {
@@ -56,7 +56,11 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
   }
 
   Future<void> _batchScrapeUnscraped() async {
-    if (_batchScraping) return;
+    final scrapeState = ref.read(batchScrapeProvider);
+    if (scrapeState.isRunning) {
+      ref.read(batchScrapeProvider.notifier).stop();
+      return;
+    }
     final tracks = ref
         .read(libraryProvider)
         .tracks
@@ -68,34 +72,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
       );
       return;
     }
-    setState(() {
-      _batchScraping = true;
-      _scrapeProgressText = '准备刮削 ${tracks.length} 首曲目...';
-    });
-    var successCount = 0;
-    final aiEnabled = ref.read(aiConfigProvider).isReady;
-    for (var i = 0; i < tracks.length; i++) {
-      final t = tracks[i];
-      if (!mounted) break;
-      setState(() {
-        _scrapeProgressText = '(${i + 1}/${tracks.length}) 正在刮削: ${t.title}';
-      });
-      try {
-        final res =
-            await ref.read(libraryProvider.notifier).scrapeSingleTrack(t);
-        if (res.metadataMatched || res.lyricMatched) successCount++;
-      } catch (_) {}
-      // Gentle pacing when AI is enabled to avoid hitting per-minute rate limits
-      if (aiEnabled && i + 1 < tracks.length) {
-        await Future<void>.delayed(Duration(milliseconds: 800));
-      }
-    }
-    if (mounted) {
-      setState(() {
-        _batchScraping = false;
-        _scrapeProgressText = '批量刮削完成：成功补全 $successCount / ${tracks.length} 首';
-      });
-    }
+    unawaited(ref.read(batchScrapeProvider.notifier).start(tracks));
   }
 
   @override
@@ -105,6 +82,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
     final tasks = ref.watch(downloadQueueProvider);
     final library = ref.watch(libraryProvider);
     final playlistsState = ref.watch(playlistsProvider);
+    final batchScrape = ref.watch(batchScrapeProvider);
     final unscrapedCount = library.tracks
         .where((t) => !t.isScraped || t.lyricRemotePath == null)
         .length;
@@ -360,10 +338,10 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                           _statBox('待补全/缺词', '$unscrapedCount'),
                         ],
                       ),
-                      if (_scrapeProgressText.isNotEmpty) ...[
+                      if (batchScrape.progressText.isNotEmpty) ...[
                         SizedBox(height: 14),
                         Text(
-                          _scrapeProgressText,
+                          batchScrape.progressText,
                           style: TextStyle(
                             fontSize: 12.5,
                             color: AppTheme.jadeTeal,
@@ -375,20 +353,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
-                          onPressed:
-                              _batchScraping ? null : _batchScrapeUnscraped,
-                          icon: _batchScraping
-                              ? SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
+                          onPressed: _batchScrapeUnscraped,
+                          icon: batchScrape.isRunning
+                              ? Icon(Icons.pause_circle_outline_rounded)
                               : Icon(Icons.auto_awesome_rounded),
                           label: Text(
-                            _batchScraping ? '正在批量刮削...' : '一键批量刮削缺失项',
+                            batchScrape.isRunning
+                                ? '后台刮削中（点击暂停）'
+                                : '一键后台批量刮削缺失项',
                           ),
                         ),
                       ),

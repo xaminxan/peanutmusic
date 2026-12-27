@@ -1283,3 +1283,115 @@ final homeTabIndexProvider = StateProvider<int>((ref) => 0);
 final libraryFilterProvider = StateProvider<LibraryTabFilter>(
   (ref) => LibraryTabFilter.all,
 );
+
+enum LibrarySortMode {
+  title('按歌名'),
+  playCount('按常听'),
+  recentPlayed('按最近'),
+  artist('按歌手');
+
+  final String label;
+  const LibrarySortMode(this.label);
+}
+
+final librarySortProvider = StateProvider<LibrarySortMode>(
+  (ref) => LibrarySortMode.title,
+);
+
+// ── Global Background Batch Scraper (survives tab switches) ──────────────────
+
+class BatchScrapeState {
+  final bool isRunning;
+  final String progressText;
+  final int processed;
+  final int total;
+  final int succeeded;
+
+  const BatchScrapeState({
+    this.isRunning = false,
+    this.progressText = '',
+    this.processed = 0,
+    this.total = 0,
+    this.succeeded = 0,
+  });
+
+  BatchScrapeState copyWith({
+    bool? isRunning,
+    String? progressText,
+    int? processed,
+    int? total,
+    int? succeeded,
+  }) {
+    return BatchScrapeState(
+      isRunning: isRunning ?? this.isRunning,
+      progressText: progressText ?? this.progressText,
+      processed: processed ?? this.processed,
+      total: total ?? this.total,
+      succeeded: succeeded ?? this.succeeded,
+    );
+  }
+}
+
+class BatchScrapeNotifier extends StateNotifier<BatchScrapeState> {
+  final Ref _ref;
+  bool _cancelRequested = false;
+
+  BatchScrapeNotifier(this._ref) : super(const BatchScrapeState());
+
+  void stop() {
+    if (!state.isRunning) return;
+    _cancelRequested = true;
+    state = state.copyWith(progressText: '正在暂停批量刮削...');
+  }
+
+  Future<void> start(List<Track> tracks) async {
+    if (state.isRunning || tracks.isEmpty) return;
+    _cancelRequested = false;
+    state = BatchScrapeState(
+      isRunning: true,
+      progressText: '准备后台刮削 ${tracks.length} 首曲目...',
+      processed: 0,
+      total: tracks.length,
+      succeeded: 0,
+    );
+
+    var successCount = 0;
+    final aiEnabled = _ref.read(aiConfigProvider).isReady;
+
+    for (var i = 0; i < tracks.length; i++) {
+      if (_cancelRequested) {
+        state = state.copyWith(
+          isRunning: false,
+          progressText: '已暂停（已完成 $i/${tracks.length}，成功补全 $successCount 首）',
+        );
+        return;
+      }
+      final t = tracks[i];
+      state = state.copyWith(
+        processed: i + 1,
+        progressText: '(${i + 1}/${tracks.length}) 正在刮削: ${t.title}',
+      );
+      try {
+        final res =
+            await _ref.read(libraryProvider.notifier).scrapeSingleTrack(t);
+        if (res.metadataMatched || res.lyricMatched) {
+          successCount++;
+          state = state.copyWith(succeeded: successCount);
+        }
+      } catch (_) {}
+      if (aiEnabled && i + 1 < tracks.length && !_cancelRequested) {
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+      }
+    }
+
+    state = state.copyWith(
+      isRunning: false,
+      progressText: '批量刮削完成：成功补全 $successCount / ${tracks.length} 首',
+    );
+  }
+}
+
+final batchScrapeProvider =
+    StateNotifierProvider<BatchScrapeNotifier, BatchScrapeState>(
+  (ref) => BatchScrapeNotifier(ref),
+);

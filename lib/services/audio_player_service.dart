@@ -67,8 +67,15 @@ class AudioPlayerService {
     Uri? artUri;
     if (track.localCoverPath != null && track.localCoverPath!.isNotEmpty) {
       artUri = Uri.file(track.localCoverPath!);
-    } else if (track.coverUrl != null && track.coverUrl!.startsWith('http')) {
-      artUri = Uri.tryParse(track.coverUrl!);
+    } else {
+      final cachedCover = _cacheService.getCachedCoverPathSync(track);
+      if (cachedCover != null) {
+        artUri = Uri.file(cachedCover);
+      } else if (track.coverUrl != null && track.coverUrl!.startsWith('http')) {
+        artUri = Uri.tryParse(track.coverUrl!);
+      } else if (track.coverRemotePath != null && config.isValid) {
+        _cacheService.cacheCoverInBackground(track, config);
+      }
     }
     return MediaItem(
       id: track.id,
@@ -132,9 +139,10 @@ class AudioPlayerService {
       initialIndex: safeIdx,
       initialPosition: initialPosition ?? Duration.zero,
     );
-    // Trigger background LRU caching for WebDAV tracks
+    // Trigger background LRU caching for WebDAV tracks & covers
     if (!SubsonicService.isSubsonicPath(tracks[safeIdx].remotePath)) {
       _cacheService.cacheTrackInBackground(tracks[safeIdx], config);
+      _cacheService.cacheCoverInBackground(tracks[safeIdx], config);
     }
     if (autoPlay) {
       await _player.play();
@@ -144,6 +152,7 @@ class AudioPlayerService {
   void prefetchTrackToCache(Track track, WebDavConfig config) {
     if (!SubsonicService.isSubsonicPath(track.remotePath)) {
       _cacheService.cacheTrackInBackground(track, config);
+      _cacheService.cacheCoverInBackground(track, config);
     }
   }
 

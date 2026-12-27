@@ -31,7 +31,9 @@ class AudioCacheService {
   static const int defaultMaxBytes = 1024 * 1024 * 1024; // 1 GB
 
   final Set<String> _inFlight = {};
+  final Set<String> _coverInFlight = {};
   Directory? _cacheDir;
+  Directory? _coverDir;
 
   Future<Directory> _getDir() async {
     if (_cacheDir != null && await _cacheDir!.exists()) {
@@ -44,6 +46,84 @@ class AudioCacheService {
     }
     _cacheDir = dir;
     return dir;
+  }
+
+  Future<Directory> _getCoverDir() async {
+    if (_coverDir != null && await _coverDir!.exists()) {
+      return _coverDir!;
+    }
+    final temp = await getTemporaryDirectory();
+    final dir = Directory(p.join(temp.path, 'peanut_cover_cache'));
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    _coverDir = dir;
+    return dir;
+  }
+
+  String? getCachedCoverPathSync(Track track) {
+    final dir = _coverDir;
+    if (dir == null) return null;
+    final f = File(p.join(dir.path, '${track.id}.jpg'));
+    if (f.existsSync() && f.lengthSync() > 1024) {
+      return f.path;
+    }
+    return null;
+  }
+
+  /// Download private WebDAV cover art to local cache so Android lockscreen/car audio can display it.
+  void cacheCoverInBackground(Track track, WebDavConfig config) {
+    if (track.coverRemotePath == null ||
+        track.coverRemotePath!.trim().isEmpty ||
+        !config.isValid) {
+      return;
+    }
+    if (_coverInFlight.contains(track.id)) return;
+    _coverInFlight.add(track.id);
+
+    unawaited(() async {
+      try {
+        final dir = await _getCoverDir();
+        final target = File(p.join(dir.path, '${track.id}.jpg'));
+        if (await target.exists() && await target.length() > 1024) return;
+
+        final dio = Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 15),
+            receiveTimeout: const Duration(seconds: 30),
+            followRedirects: true,
+            validateStatus: (_) => true,
+          ),
+        );
+        if (config.allowBadCertificate) {
+          dio.httpClientAdapter = IOHttpClientAdapter(
+            createHttpClient: () {
+              final client = HttpClient();
+              client.badCertificateCallback = (cert, host, port) => true;
+              return client;
+            },
+          );
+        }
+        final url = config.buildUrl(track.coverRemotePath!);
+        final resp = await dio.download(
+          url,
+          '${target.path}.part',
+          options: Options(headers: config.authHeaders),
+        );
+        final tmp = File('${target.path}.part');
+        if (resp.statusCode == 200 &&
+            await tmp.exists() &&
+            await tmp.length() > 1024) {
+          if (await target.exists()) await target.delete();
+          await tmp.rename(target.path);
+        } else if (await tmp.exists()) {
+          await tmp.delete();
+        }
+      } catch (_) {
+      } finally {
+        _coverInFlight.remove(track.id);
+      }
+    }());
   }
 
   String _fileNameFor(Track track) {
@@ -76,9 +156,10 @@ class AudioCacheService {
     return null;
   }
 
-  /// Pre-initialize cache dir so sync lookups work immediately.
+  /// Pre-initialize cache dirs so sync lookups work immediately.
   Future<void> warmUp() async {
     await _getDir();
+    await _getCoverDir();
   }
 
   /// Download track into LRU audio cache in the background without blocking playback.
