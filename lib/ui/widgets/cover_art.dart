@@ -30,13 +30,16 @@ class CoverArt extends StatelessWidget {
         File(track!.localCoverPath!).existsSync()) {
       child = Image.file(
         File(track!.localCoverPath!),
+        key: ValueKey('file_${track!.localCoverPath}_${track!.updatedAt}'),
         width: size,
         height: size,
         fit: BoxFit.cover,
       );
     } else if (track?.coverRemotePath != null && config.isValid) {
+      final url = config.buildUrl(track!.coverRemotePath!);
       child = CachedNetworkImage(
-        imageUrl: config.buildUrl(track!.coverRemotePath!),
+        imageUrl: url,
+        cacheKey: '${url}_${track!.updatedAt}',
         httpHeaders: config.authHeaders,
         width: size,
         height: size,
@@ -59,6 +62,7 @@ class CoverArt extends StatelessWidget {
     if (url != null && url.isNotEmpty) {
       return CachedNetworkImage(
         imageUrl: url,
+        cacheKey: '${url}_${track?.updatedAt ?? 0}',
         width: size,
         height: size,
         fit: BoxFit.cover,

@@ -320,6 +320,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
           return t.copyWith(
             isFavorite: old.isFavorite,
             localAudioPath: old.localAudioPath,
+            localCoverPath: old.localCoverPath,
             coverUrl: t.coverUrl ?? old.coverUrl,
             title: old.isScraped && !t.isScraped ? old.title : t.title,
             artist: old.isScraped && !t.isScraped ? old.artist : t.artist,
@@ -460,6 +461,9 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
         );
     await DbHelper.instance.upsertTrack(result.updatedTrack);
     await loadLocalTracks();
+    _ref
+        .read(playerProvider.notifier)
+        .updateCurrentTrackMetadata(result.updatedTrack);
     return result;
   }
 

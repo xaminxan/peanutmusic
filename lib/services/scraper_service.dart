@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/painting.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../core/models/ai_config.dart';
 import '../core/models/track.dart';
@@ -165,13 +168,34 @@ class ScraperService {
         );
         if (ok) wroteSidecar = true;
 
-        if (updated.coverRemotePath == null && updated.coverUrl != null) {
+        if (updated.coverUrl != null && updated.coverUrl!.isNotEmpty) {
           try {
             final imgResp = await _dio.get<List<int>>(
               updated.coverUrl!,
               options: Options(responseType: ResponseType.bytes),
             );
-            if (imgResp.statusCode == 200 && imgResp.data != null) {
+            if (imgResp.statusCode == 200 &&
+                imgResp.data != null &&
+                imgResp.data!.length > 512) {
+              // 1. Save directly to local app cover store for instant UI & lockscreen refresh
+              try {
+                final docsDir = await getApplicationDocumentsDirectory();
+                final coverDir = Directory(p.join(docsDir.path, 'covers'));
+                if (!await coverDir.exists()) {
+                  await coverDir.create(recursive: true);
+                }
+                final localCover = File(p.join(coverDir.path, '${updated.id}.jpg'));
+                await localCover.writeAsBytes(imgResp.data!, flush: true);
+                try {
+                  await FileImage(localCover).evict();
+                } catch (_) {}
+                updated = updated.copyWith(
+                  localCoverPath: localCover.path,
+                  updatedAt: DateTime.now().millisecondsSinceEpoch,
+                );
+              } catch (_) {}
+
+              // 2. Also write sidecar <stem>.jpg back to WebDAV
               final coverPath = p.posix.join(dir, '$stem.jpg');
               final imgOk = await _webDavService.uploadBytes(
                 config,
@@ -180,7 +204,10 @@ class ScraperService {
                 contentType: 'image/jpeg',
               );
               if (imgOk) {
-                updated = updated.copyWith(coverRemotePath: coverPath);
+                updated = updated.copyWith(
+                  coverRemotePath: coverPath,
+                  updatedAt: DateTime.now().millisecondsSinceEpoch,
+                );
               }
             }
           } catch (_) {}
