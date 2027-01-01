@@ -566,6 +566,7 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
   int _lastSavedPosSec = -1;
   bool _restoring = false;
   bool _hasLoadedNativeQueue = false;
+  final Set<String> _autoHealedTrackIds = {};
 
   PlayerController(this._ref) : super(const PlayerControllerState()) {
     final audio = _ref.read(audioPlayerServiceProvider);
@@ -583,6 +584,9 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
       audio.durationStream.listen((dur) {
         if (dur != null) {
           state = state.copyWith(duration: dur);
+          if (dur.inSeconds >= 15) {
+            unawaited(_autoCheckAndHealCurrentTrack(dur));
+          }
         }
       }),
     );
@@ -881,12 +885,19 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
     state = state.copyWith(isLoadingLyrics: true);
 
     if (forceOnline) {
+      final durSec = state.duration.inSeconds > 10
+          ? state.duration.inSeconds
+          : (track.durationMs > 0 ? (track.durationMs / 1000).round() : null);
       final raw = await _ref.read(lyricServiceProvider).fetchOnlineLyrics(
             title: track.title,
             artist: track.artist,
             album: track.album,
+            durationSec: durSec,
           );
       if (raw != null && raw.trim().isNotEmpty) {
+        await _ref
+            .read(lyricServiceProvider)
+            .saveLyricsForTrack(track, raw, config);
         final doc =
             LyricService.parseLrc(raw, source: LyricSource.onlineScraped);
         state = state.copyWith(lyrics: doc, isLoadingLyrics: false);
@@ -898,6 +909,108 @@ class PlayerController extends StateNotifier<PlayerControllerState> {
         .read(lyricServiceProvider)
         .loadLyricsForTrack(track, config);
     state = state.copyWith(lyrics: doc, isLoadingLyrics: false);
+  }
+
+  /// Auto-check loaded lyrics against real audio duration; if missing or mismatched,
+  /// automatically fetch duration-matched lyrics (using AI name-cleaning if enabled)
+  /// and fill missing cover art in the background.
+  Future<void> _autoCheckAndHealCurrentTrack(Duration audioDuration) async {
+    final track = state.currentTrack;
+    if (track == null) return;
+    if (_autoHealedTrackIds.contains(track.id)) return;
+    _autoHealedTrackIds.add(track.id);
+
+    // Wait briefly if initial lyric load is still in flight
+    for (var i = 0; i < 10 && state.isLoadingLyrics; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    if (state.currentTrack?.id != track.id) return;
+
+    final config = _ref.read(webDavConfigProvider);
+    final aiConfig = _ref.read(aiConfigProvider);
+    final lyricSuspicious = LyricService.isLyricSuspicious(
+      state.lyrics,
+      audioDurationMs: audioDuration.inMilliseconds,
+    );
+
+    if (lyricSuspicious) {
+      var qTitle = track.title;
+      var qArtist = track.artist;
+
+      // Fast local parse for unspaced "Artist-Title"
+      if (qArtist == '未知歌手') {
+        final parsed = Track.parseFileName(qTitle);
+        if (parsed.artist != '未知歌手') {
+          qTitle = parsed.title;
+          qArtist = parsed.artist;
+        }
+      }
+
+      // If AI is enabled and metadata still looks uncleaned, ask AI Skill to clean it
+      if (aiConfig.isReady &&
+          aiConfig.useAiForScraping &&
+          (!track.isScraped || qArtist == '未知歌手')) {
+        final cleaned = await _ref
+            .read(aiSkillServiceProvider)
+            .cleanMetadataSkill(aiConfig, track);
+        if (cleaned != null) {
+          qTitle = cleaned.title;
+          qArtist = cleaned.artist;
+        }
+      }
+
+      final betterRaw = await _ref.read(lyricServiceProvider).fetchOnlineLyrics(
+            title: qTitle,
+            artist: qArtist,
+            album: track.album,
+            durationSec: audioDuration.inSeconds,
+          );
+      if (betterRaw != null &&
+          betterRaw.trim().isNotEmpty &&
+          state.currentTrack?.id == track.id) {
+        final betterDoc = LyricService.parseLrc(
+          betterRaw,
+          source: LyricSource.onlineScraped,
+        );
+        if (betterDoc.isSynced && betterDoc.lines.length >= 4) {
+          await _ref
+              .read(lyricServiceProvider)
+              .saveLyricsForTrack(track, betterRaw, config);
+          state = state.copyWith(lyrics: betterDoc);
+        }
+      }
+    }
+
+    // If cover art is also missing, quietly scrape cover/metadata in background
+    if (track.coverRemotePath == null &&
+        track.coverUrl == null &&
+        !track.isScraped) {
+      try {
+        final res = await _ref
+            .read(libraryProvider.notifier)
+            .scrapeSingleTrack(
+              track.copyWith(durationMs: audioDuration.inMilliseconds),
+            );
+        if (state.currentTrack?.id == track.id) {
+          updateCurrentTrackMetadata(res.updatedTrack);
+          unawaited(_extractCoverAccent(res.updatedTrack, config));
+        }
+      } catch (_) {}
+    }
+  }
+
+  Future<void> applyLyricCandidate(LyricCandidate candidate) async {
+    final track = state.currentTrack;
+    if (track == null || candidate.bestLyrics.trim().isEmpty) return;
+    final config = _ref.read(webDavConfigProvider);
+    await _ref
+        .read(lyricServiceProvider)
+        .saveLyricsForTrack(track, candidate.bestLyrics, config);
+    final doc = LyricService.parseLrc(
+      candidate.bestLyrics,
+      source: LyricSource.onlineScraped,
+    );
+    state = state.copyWith(lyrics: doc);
   }
 
   Future<String> aiTranslateCurrentLyrics() async {

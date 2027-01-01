@@ -57,7 +57,7 @@ class Track {
     return '${(fileSize / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
-  /// Parse "Artist - Title.flac" or "01. Title.mp3" into clean metadata.
+  /// Parse "Artist - Title.flac", "Artist-Title.mp3", "Artist_Title.mp3" or "01. Title.mp3".
   static ({String title, String artist}) parseFileName(String fileName) {
     final dotIdx = fileName.lastIndexOf('.');
     var base = dotIdx > 0 ? fileName.substring(0, dotIdx) : fileName;
@@ -66,6 +66,7 @@ class Track {
     // Strip leading track numbers like "01 - ", "01. ", "1、"
     base = base.replaceFirst(RegExp(r'^\d{1,3}[\.\s、_-]+'), '').trim();
 
+    // 1. Spaced hyphen: "周杰伦 - 七里香"
     if (base.contains(' - ')) {
       final parts = base.split(' - ');
       if (parts.length >= 2) {
@@ -76,6 +77,33 @@ class Track {
         }
       }
     }
+
+    // 2. Unspaced hyphen or full-width dash: "蔡子伊-七百年后"
+    final dashMatch = RegExp(r'^([^-—–]{1,32})[-—–](.+)$').firstMatch(base);
+    if (dashMatch != null) {
+      final left = dashMatch.group(1)!.trim();
+      final right = dashMatch.group(2)!.trim();
+      if (left.isNotEmpty &&
+          right.isNotEmpty &&
+          !RegExp(r'^\d+$').hasMatch(left)) {
+        return (title: right, artist: left);
+      }
+    }
+
+    // 3. Underscore separator: "周杰伦_七里香"
+    if (base.contains('_')) {
+      final parts = base.split('_');
+      if (parts.length == 2) {
+        final left = parts[0].trim();
+        final right = parts[1].trim();
+        if (left.isNotEmpty &&
+            right.isNotEmpty &&
+            !RegExp(r'^\d+$').hasMatch(left)) {
+          return (title: right, artist: left);
+        }
+      }
+    }
+
     return (title: base.isEmpty ? fileName : base, artist: '未知歌手');
   }
 

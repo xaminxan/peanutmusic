@@ -9,6 +9,36 @@ import '../core/models/track.dart';
 import '../core/models/webdav_config.dart';
 import 'webdav_service.dart';
 
+class LyricCandidate {
+  final String trackName;
+  final String artistName;
+  final String albumName;
+  final int durationSec;
+  final String? syncedLyrics;
+  final String? plainLyrics;
+  final int score;
+
+  const LyricCandidate({
+    required this.trackName,
+    required this.artistName,
+    required this.albumName,
+    required this.durationSec,
+    this.syncedLyrics,
+    this.plainLyrics,
+    required this.score,
+  });
+
+  bool get hasSynced => syncedLyrics != null && syncedLyrics!.trim().isNotEmpty;
+  String get bestLyrics => hasSynced ? syncedLyrics! : (plainLyrics ?? '');
+
+  String get formattedDuration {
+    if (durationSec <= 0) return '--:--';
+    final m = durationSec ~/ 60;
+    final s = durationSec % 60;
+    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+}
+
 class LyricService {
   final WebDavService _webDavService;
   final Dio _dio = Dio(
@@ -49,19 +79,18 @@ class LyricService {
       return parseLrc(cached, source: LyricSource.localCache);
     }
 
-    // 3. Online auto-adaptation via LRCLIB (free, no key required)
+    // 3. Online auto-adaptation via LRCLIB (free, duration-scored)
     if (allowOnlineFallback) {
+      final durSec =
+          track.durationMs > 0 ? (track.durationMs / 1000).round() : null;
       final onlineRaw = await fetchOnlineLyrics(
         title: track.title,
         artist: track.artist,
         album: track.album,
+        durationSec: durSec,
       );
       if (onlineRaw != null && onlineRaw.trim().isNotEmpty) {
-        await _saveLocalCache(track.id, onlineRaw);
-        if (config.isValid && config.autoWriteSidecarOnScrape) {
-          final lrcRemotePath = _deriveSidecarPath(track.remotePath, '.lrc');
-          await _webDavService.uploadTextFile(config, lrcRemotePath, onlineRaw);
-        }
+        await saveLyricsForTrack(track, onlineRaw, config);
         return parseLrc(onlineRaw, source: LyricSource.onlineScraped);
       }
     }
@@ -69,47 +98,189 @@ class LyricService {
     return const LyricDocument(source: LyricSource.none);
   }
 
-  Future<String?> fetchOnlineLyrics({
+  /// Persist lyrics to local cache and optionally write sidecar .lrc to WebDAV.
+  Future<void> saveLyricsForTrack(
+    Track track,
+    String rawLrc,
+    WebDavConfig config,
+  ) async {
+    await _saveLocalCache(track.id, rawLrc);
+    if (config.isValid &&
+        config.autoWriteSidecarOnScrape &&
+        !track.remotePath.startsWith('subsonic://')) {
+      final lrcRemotePath = _deriveSidecarPath(track.remotePath, '.lrc');
+      await _webDavService.uploadTextFile(config, lrcRemotePath, rawLrc);
+    }
+  }
+
+  /// Check whether a loaded lyric document looks missing, unsynced, truncated,
+  /// or clearly mismatched in duration against the real audio length.
+  static bool isLyricSuspicious(
+    LyricDocument doc, {
+    int? audioDurationMs,
+  }) {
+    if (doc.isEmpty) return true;
+    if (!doc.isSynced) return true;
+    if (doc.lines.length < 4) return true;
+
+    if (audioDurationMs != null && audioDurationMs >= 30000) {
+      final lastLineMs = doc.lines.last.time.inMilliseconds;
+      // Lyrics extend > 15s beyond the actual audio track -> wrong version
+      if (lastLineMs > audioDurationMs + 15000) return true;
+      // Lyrics stop abnormally early with very few lines -> truncated/wrong
+      if (lastLineMs < (audioDurationMs * 0.25).round() &&
+          doc.lines.length < 10) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Score a LRCLIB candidate based on synced availability, duration match,
+  /// title similarity, and artist similarity.
+  static int scoreCandidate({
+    required String candidateTitle,
+    required String candidateArtist,
+    required int candidateDurationSec,
+    required bool hasSynced,
+    required String queryTitle,
+    required String queryArtist,
+    int? targetDurationSec,
+  }) {
+    var score = hasSynced ? 40 : 5;
+
+    final qt = queryTitle.trim().toLowerCase();
+    final qa = queryArtist.trim().toLowerCase();
+    final ct = candidateTitle.trim().toLowerCase();
+    final ca = candidateArtist.trim().toLowerCase();
+
+    if (qt.isNotEmpty) {
+      if (ct == qt) {
+        score += 30;
+      } else if (ct.contains(qt) || qt.contains(ct)) {
+        score += 15;
+      }
+    }
+    if (qa.isNotEmpty && qa != '未知歌手') {
+      if (ca == qa) {
+        score += 25;
+      } else if (ca.contains(qa) || qa.contains(ca)) {
+        score += 12;
+      } else {
+        score -= 10;
+      }
+    }
+
+    if (targetDurationSec != null &&
+        targetDurationSec > 10 &&
+        candidateDurationSec > 10) {
+      final diff = (candidateDurationSec - targetDurationSec).abs();
+      if (diff <= 2) {
+        score += 50;
+      } else if (diff <= 5) {
+        score += 35;
+      } else if (diff <= 10) {
+        score += 15;
+      } else if (diff <= 20) {
+        score -= 10;
+      } else {
+        score -= 45;
+      }
+    }
+
+    return score;
+  }
+
+  Future<List<LyricCandidate>> searchOnlineCandidates({
     required String title,
     required String artist,
-    String? album,
+    int? durationSec,
   }) async {
     try {
-      final cleanArtist = artist == '未知歌手' ? '' : artist;
+      // If artist is unknown and title still contains "Artist-Title", split it cleanly
+      var qTitle = title.trim();
+      var qArtist = artist == '未知歌手' ? '' : artist.trim();
+      if (qArtist.isEmpty) {
+        final parsed = Track.parseFileName(qTitle);
+        if (parsed.artist != '未知歌手') {
+          qTitle = parsed.title;
+          qArtist = parsed.artist;
+        }
+      }
+
       final queryParams = <String, dynamic>{
-        'track_name': title,
-        if (cleanArtist.isNotEmpty) 'artist_name': cleanArtist,
+        'track_name': qTitle,
+        if (qArtist.isNotEmpty) 'artist_name': qArtist,
       };
       final resp = await _dio.get<dynamic>(
         'https://lrclib.net/api/search',
         queryParameters: queryParams,
       );
-      if (resp.statusCode == 200 && resp.data is List) {
-        final list = resp.data as List<dynamic>;
-        if (list.isEmpty) return null;
+      if (resp.statusCode != 200 || resp.data is! List) return const [];
 
-        // Prefer syncedLyrics over plainLyrics.
-        for (final item in list) {
-          if (item is Map<String, dynamic>) {
-            final synced = item['syncedLyrics'] as String?;
-            if (synced != null && synced.trim().isNotEmpty) {
-              return synced;
-            }
-          }
-        }
-        for (final item in list) {
-          if (item is Map<String, dynamic>) {
-            final plain = item['plainLyrics'] as String?;
-            if (plain != null && plain.trim().isNotEmpty) {
-              return plain;
-            }
-          }
-        }
+      final list = resp.data as List<dynamic>;
+      final candidates = <LyricCandidate>[];
+      for (final item in list) {
+        if (item is! Map<String, dynamic>) continue;
+        final synced = item['syncedLyrics'] as String?;
+        final plain = item['plainLyrics'] as String?;
+        final hasSynced = synced != null && synced.trim().isNotEmpty;
+        final hasPlain = plain != null && plain.trim().isNotEmpty;
+        if (!hasSynced && !hasPlain) continue;
+
+        final cTitle = (item['trackName'] ?? '').toString();
+        final cArtist = (item['artistName'] ?? '').toString();
+        final cAlbum = (item['albumName'] ?? '').toString();
+        final cDur = (item['duration'] as num?)?.round() ?? 0;
+
+        final s = scoreCandidate(
+          candidateTitle: cTitle,
+          candidateArtist: cArtist,
+          candidateDurationSec: cDur,
+          hasSynced: hasSynced,
+          queryTitle: qTitle,
+          queryArtist: qArtist,
+          targetDurationSec: durationSec,
+        );
+
+        candidates.add(
+          LyricCandidate(
+            trackName: cTitle,
+            artistName: cArtist,
+            albumName: cAlbum,
+            durationSec: cDur,
+            syncedLyrics: hasSynced ? synced : null,
+            plainLyrics: hasPlain ? plain : null,
+            score: s,
+          ),
+        );
       }
+
+      candidates.sort((a, b) => b.score.compareTo(a.score));
+      return candidates;
     } catch (_) {
-      // Network unavailable or LRCLIB timeout.
+      return const [];
     }
-    return null;
+  }
+
+  Future<String?> fetchOnlineLyrics({
+    required String title,
+    required String artist,
+    String? album,
+    int? durationSec,
+  }) async {
+    final candidates = await searchOnlineCandidates(
+      title: title,
+      artist: artist,
+      durationSec: durationSec,
+    );
+    if (candidates.isEmpty) return null;
+    final best = candidates.first;
+    // Reject severely mismatched duration candidates when we know real audio duration
+    if (durationSec != null && durationSec > 20 && best.score < 10) {
+      return null;
+    }
+    return best.bestLyrics;
   }
 
   /// Parse standard LRC with multi-timestamp support, [offset:ms],

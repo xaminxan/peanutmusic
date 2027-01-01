@@ -192,6 +192,139 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     );
   }
 
+  void _openLyricCandidatePicker(Track track, Duration audioDuration) {
+    final durSec = audioDuration.inSeconds > 10
+        ? audioDuration.inSeconds
+        : (track.durationMs > 0 ? (track.durationMs / 1000).round() : null);
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.xuanPaperSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: 440,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, 16, 16, 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.find_replace_rounded, color: AppTheme.cinnabarRed),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '切换候选歌词（当前时长 ${_formatDuration(audioDuration)}）',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(height: 1),
+              Expanded(
+                child: FutureBuilder<List<LyricCandidate>>(
+                  future: ref.read(lyricServiceProvider).searchOnlineCandidates(
+                        title: track.title,
+                        artist: track.artist,
+                        durationSec: durSec,
+                      ),
+                  builder: (_, snap) {
+                    if (snap.connectionState == ConnectionState.waiting) {
+                      return Center(child: CircularProgressIndicator());
+                    }
+                    final list = snap.data ?? const [];
+                    if (list.isEmpty) {
+                      return Center(
+                        child: Text(
+                          '未检索到其他候选歌词',
+                          style: TextStyle(color: AppTheme.inkSecondary),
+                        ),
+                      );
+                    }
+                    return ListView.separated(
+                      itemCount: list.length,
+                      separatorBuilder: (_, _) => Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final c = list[i];
+                        return ListTile(
+                          title: Text(
+                            c.trackName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            '${c.artistName} · ${c.albumName.isEmpty ? "单曲" : c.albumName}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.inkSecondary,
+                            ),
+                          ),
+                          trailing: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                c.formattedDuration,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: i == 0
+                                      ? AppTheme.antiqueGold
+                                      : AppTheme.inkPrimary,
+                                ),
+                              ),
+                              Text(
+                                c.hasSynced ? '时间轴同步' : '纯文本',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: c.hasSynced
+                                      ? AppTheme.jadeTeal
+                                      : AppTheme.inkSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          onTap: () async {
+                            Navigator.pop(ctx);
+                            await ref
+                                .read(playerProvider.notifier)
+                                .applyLyricCandidate(c);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    '已切换为「${c.trackName} (${c.formattedDuration})」的歌词并保存',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openPlayerToolsSheet(Track track, PlayerControllerState playerState) {
     showModalBottomSheet<void>(
       context: context,
@@ -285,6 +418,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   }
                 },
               ),
+            ListTile(
+              leading: Icon(Icons.find_replace_rounded, color: AppTheme.cinnabarRed),
+              title: Text('切换候选歌词（按时长精准匹配）'),
+              subtitle: Text('歌词不对时可按歌曲时长挑最准的版本'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _openLyricCandidatePicker(track, playerState.duration);
+              },
+            ),
             ListTile(
               leading: Icon(Icons.text_format_rounded),
               title: Text('词卷墨色与字体'),

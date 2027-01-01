@@ -115,11 +115,13 @@ class ScraperService {
       }
     } catch (_) {}
 
-    // 2. Synced lyrics via LRCLIB
+    // 2. Synced lyrics via LRCLIB (duration-aware matching)
     var lrc = await _lyricService.fetchOnlineLyrics(
       title: updated.title,
       artist: updated.artist,
       album: updated.album,
+      durationSec:
+          updated.durationMs > 0 ? (updated.durationMs / 1000).round() : null,
     );
     if (lrc != null && lrc.trim().isNotEmpty) {
       lyricMatched = true;

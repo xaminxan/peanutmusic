@@ -188,4 +188,36 @@ void main() {
     expect(track.format, 'FLAC');
     expect(track.coverUrl, contains('/rest/getCoverArt'));
   });
+
+  test('Track.parseFileName handles unspaced dash and LyricService scores duration', () {
+    final res = Track.parseFileName('蔡子伊-七百年后.mp3');
+    expect(res.artist, '蔡子伊');
+    expect(res.title, '七百年后');
+
+    final exactScore = LyricService.scoreCandidate(
+      candidateTitle: '七百年后',
+      candidateArtist: '蔡子伊',
+      candidateDurationSec: 267,
+      hasSynced: true,
+      queryTitle: '七百年后',
+      queryArtist: '蔡子伊',
+      targetDurationSec: 266,
+    );
+    final wrongLiveScore = LyricService.scoreCandidate(
+      candidateTitle: '七百年后',
+      candidateArtist: '蔡子伊',
+      candidateDurationSec: 320,
+      hasSynced: true,
+      queryTitle: '七百年后',
+      queryArtist: '蔡子伊',
+      targetDurationSec: 266,
+    );
+    expect(exactScore, greaterThan(wrongLiveScore));
+
+    final shortDoc = LyricService.parseLrc('[00:05.00]纯音乐，请欣赏');
+    expect(
+      LyricService.isLyricSuspicious(shortDoc, audioDurationMs: 240000),
+      isTrue,
+    );
+  });
 }
