@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -14,6 +15,7 @@ class LyricCandidate {
   final String artistName;
   final String albumName;
   final int durationSec;
+  final String sourceName;
   final String? syncedLyrics;
   final String? plainLyrics;
   final int score;
@@ -23,6 +25,7 @@ class LyricCandidate {
     required this.artistName,
     required this.albumName,
     required this.durationSec,
+    this.sourceName = 'LRCLIB',
     this.syncedLyrics,
     this.plainLyrics,
     required this.score,
@@ -191,34 +194,77 @@ class LyricService {
     return score;
   }
 
+  /// Decode Kugou base64-encoded UTF-8 LRC (stripping optional UTF-8 BOM).
+  static String decodeKugouBase64Lrc(String b64) {
+    final bytes = base64Decode(b64.trim());
+    var text = utf8.decode(bytes, allowMalformed: true);
+    if (text.startsWith('\uFEFF')) {
+      text = text.substring(1);
+    }
+    return text.trim();
+  }
+
   Future<List<LyricCandidate>> searchOnlineCandidates({
     required String title,
     required String artist,
     int? durationSec,
   }) async {
+    // If artist is unknown and title still contains "Artist-Title", split it cleanly
+    var qTitle = title.trim();
+    var qArtist = artist == '未知歌手' ? '' : artist.trim();
+    if (qArtist.isEmpty) {
+      final parsed = Track.parseFileName(qTitle);
+      if (parsed.artist != '未知歌手') {
+        qTitle = parsed.title;
+        qArtist = parsed.artist;
+      }
+    }
+
+    // Query LRCLIB, Kugou, and NetEase in parallel for high Chinese + Global hit rate
+    final results = await Future.wait<List<LyricCandidate>>([
+      _searchLrclib(qTitle, qArtist, durationSec),
+      _searchKugou(qTitle, qArtist, durationSec),
+      _searchNetEase(qTitle, qArtist, durationSec),
+    ]);
+
+    final combined = <LyricCandidate>[
+      ...results[0],
+      ...results[1],
+      ...results[2],
+    ];
+    combined.sort((a, b) => b.score.compareTo(a.score));
+    return combined;
+  }
+
+  Future<List<LyricCandidate>> _searchLrclib(
+    String qTitle,
+    String qArtist,
+    int? durationSec,
+  ) async {
     try {
-      // If artist is unknown and title still contains "Artist-Title", split it cleanly
-      var qTitle = title.trim();
-      var qArtist = artist == '未知歌手' ? '' : artist.trim();
-      if (qArtist.isEmpty) {
-        final parsed = Track.parseFileName(qTitle);
-        if (parsed.artist != '未知歌手') {
-          qTitle = parsed.title;
-          qArtist = parsed.artist;
+      Future<List<dynamic>> query(Map<String, dynamic> params) async {
+        final resp = await _dio.get<dynamic>(
+          'https://lrclib.net/api/search',
+          queryParameters: params,
+        );
+        if (resp.statusCode == 200 && resp.data is List) {
+          return resp.data as List<dynamic>;
         }
+        return const [];
       }
 
-      final queryParams = <String, dynamic>{
+      var list = await query({
         'track_name': qTitle,
         if (qArtist.isNotEmpty) 'artist_name': qArtist,
-      };
-      final resp = await _dio.get<dynamic>(
-        'https://lrclib.net/api/search',
-        queryParameters: queryParams,
-      );
-      if (resp.statusCode != 200 || resp.data is! List) return const [];
+      });
 
-      final list = resp.data as List<dynamic>;
+      // Relaxed fallback query if strict artist+track search returns empty
+      if (list.isEmpty) {
+        final combinedQ =
+            qArtist.isNotEmpty ? '$qTitle $qArtist' : qTitle;
+        list = await query({'q': combinedQ});
+      }
+
       final candidates = <LyricCandidate>[];
       for (final item in list) {
         if (item is! Map<String, dynamic>) continue;
@@ -233,31 +279,225 @@ class LyricService {
         final cAlbum = (item['albumName'] ?? '').toString();
         final cDur = (item['duration'] as num?)?.round() ?? 0;
 
-        final s = scoreCandidate(
-          candidateTitle: cTitle,
-          candidateArtist: cArtist,
-          candidateDurationSec: cDur,
-          hasSynced: hasSynced,
-          queryTitle: qTitle,
-          queryArtist: qArtist,
-          targetDurationSec: durationSec,
-        );
-
         candidates.add(
           LyricCandidate(
             trackName: cTitle,
             artistName: cArtist,
             albumName: cAlbum,
             durationSec: cDur,
+            sourceName: 'LRCLIB',
             syncedLyrics: hasSynced ? synced : null,
             plainLyrics: hasPlain ? plain : null,
-            score: s,
+            score: scoreCandidate(
+              candidateTitle: cTitle,
+              candidateArtist: cArtist,
+              candidateDurationSec: cDur,
+              hasSynced: hasSynced,
+              queryTitle: qTitle,
+              queryArtist: qArtist,
+              targetDurationSec: durationSec,
+            ),
           ),
         );
       }
-
-      candidates.sort((a, b) => b.score.compareTo(a.score));
       return candidates;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<LyricCandidate>> _searchKugou(
+    String qTitle,
+    String qArtist,
+    int? durationSec,
+  ) async {
+    try {
+      final keyword = qArtist.isNotEmpty ? '$qArtist $qTitle' : qTitle;
+      final resp = await _dio.get<dynamic>(
+        'https://lyrics.kugou.com/search',
+        queryParameters: {
+          'ver': '1',
+          'man': 'yes',
+          'client': 'pc',
+          'keyword': keyword,
+          if (durationSec != null && durationSec > 0)
+            'duration': '${durationSec * 1000}',
+        },
+        options: Options(
+          headers: const {'User-Agent': 'Mozilla/5.0'},
+          receiveTimeout: const Duration(seconds: 8),
+        ),
+      );
+      final data =
+          resp.data is String ? jsonDecode(resp.data as String) : resp.data;
+      if (data is! Map<String, dynamic>) return const [];
+      final rawList = data['candidates'] as List<dynamic>? ?? const [];
+      if (rawList.isEmpty) return const [];
+
+      final out = <LyricCandidate>[];
+      // Download top 3 Kugou candidates
+      for (final item in rawList.take(3)) {
+        if (item is! Map<String, dynamic>) continue;
+        final id = (item['id'] ?? '').toString();
+        final accessKey = (item['accesskey'] ?? '').toString();
+        if (id.isEmpty || accessKey.isEmpty) continue;
+
+        try {
+          final dlResp = await _dio.get<dynamic>(
+            'https://lyrics.kugou.com/download',
+            queryParameters: {
+              'ver': '1',
+              'client': 'pc',
+              'id': id,
+              'accesskey': accessKey,
+              'fmt': 'lrc',
+              'charset': 'utf8',
+            },
+            options: Options(
+              headers: const {'User-Agent': 'Mozilla/5.0'},
+              receiveTimeout: const Duration(seconds: 8),
+            ),
+          );
+          final dlData = dlResp.data is String
+              ? jsonDecode(dlResp.data as String)
+              : dlResp.data;
+          if (dlData is! Map<String, dynamic>) continue;
+          final contentB64 = dlData['content']?.toString() ?? '';
+          if (contentB64.isEmpty) continue;
+
+          final lrc = decodeKugouBase64Lrc(contentB64);
+          if (lrc.isEmpty) continue;
+
+          final cTitle = (item['song'] ?? qTitle).toString();
+          final cArtist = (item['singer'] ?? qArtist).toString();
+          final cDur = (((item['duration'] as num?)?.toInt() ?? 0) / 1000).round();
+          final doc = parseLrc(lrc);
+          final hasSynced = doc.isSynced && doc.lines.length >= 3;
+
+          out.add(
+            LyricCandidate(
+              trackName: cTitle,
+              artistName: cArtist,
+              albumName: '',
+              durationSec: cDur,
+              sourceName: '酷狗',
+              syncedLyrics: hasSynced ? lrc : null,
+              plainLyrics: hasSynced ? null : lrc,
+              score: scoreCandidate(
+                candidateTitle: cTitle,
+                candidateArtist: cArtist,
+                candidateDurationSec: cDur,
+                hasSynced: hasSynced,
+                queryTitle: qTitle,
+                queryArtist: qArtist,
+                targetDurationSec: durationSec,
+              ),
+            ),
+          );
+        } catch (_) {}
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<LyricCandidate>> _searchNetEase(
+    String qTitle,
+    String qArtist,
+    int? durationSec,
+  ) async {
+    try {
+      final keyword = qArtist.isNotEmpty ? '$qTitle $qArtist' : qTitle;
+      const headers = {
+        'Referer': 'https://music.163.com/',
+        'User-Agent': 'Mozilla/5.0',
+      };
+      final resp = await _dio.get<dynamic>(
+        'https://music.163.com/api/search/get/web',
+        queryParameters: {
+          's': keyword,
+          'type': '1',
+          'limit': '4',
+        },
+        options: Options(
+          headers: headers,
+          sendTimeout: const Duration(seconds: 4),
+          receiveTimeout: const Duration(seconds: 4),
+        ),
+      );
+      final data =
+          resp.data is String ? jsonDecode(resp.data as String) : resp.data;
+      if (data is! Map<String, dynamic>) return const [];
+      final result = data['result'] as Map<String, dynamic>?;
+      final songs = result?['songs'] as List<dynamic>? ?? const [];
+      if (songs.isEmpty) return const [];
+
+      final out = <LyricCandidate>[];
+      for (final s in songs.take(2)) {
+        if (s is! Map<String, dynamic>) continue;
+        final songId = s['id'];
+        if (songId == null) continue;
+        try {
+          final lyResp = await _dio.get<dynamic>(
+            'https://music.163.com/api/song/lyric',
+            queryParameters: {'id': '$songId', 'lv': '1', 'tv': '1'},
+            options: Options(
+              headers: headers,
+              receiveTimeout: const Duration(seconds: 8),
+            ),
+          );
+          final lyData = lyResp.data is String
+              ? jsonDecode(lyResp.data as String)
+              : lyResp.data;
+          if (lyData is! Map<String, dynamic>) continue;
+          final rawLrc =
+              (lyData['lrc'] as Map<String, dynamic>?)?['lyric']?.toString() ??
+                  '';
+          final rawTrans =
+              (lyData['tlyric'] as Map<String, dynamic>?)?['lyric']
+                      ?.toString() ??
+                  '';
+          if (rawLrc.trim().isEmpty) continue;
+
+          final mergedLrc = rawTrans.trim().isNotEmpty
+              ? '$rawLrc\n$rawTrans'
+              : rawLrc;
+          final cTitle = (s['name'] ?? qTitle).toString();
+          final artists = s['artists'] as List<dynamic>? ?? const [];
+          final cArtist = artists.isNotEmpty && artists.first is Map
+              ? ((artists.first as Map)['name'] ?? '').toString()
+              : qArtist;
+          final cAlbum =
+              (s['album'] is Map ? (s['album'] as Map)['name'] : '')?.toString() ??
+                  '';
+          final cDur = (((s['duration'] as num?)?.toInt() ?? 0) / 1000).round();
+          final doc = parseLrc(mergedLrc);
+          final hasSynced = doc.isSynced && doc.lines.length >= 3;
+
+          out.add(
+            LyricCandidate(
+              trackName: cTitle,
+              artistName: cArtist,
+              albumName: cAlbum,
+              durationSec: cDur,
+              sourceName: '网易云',
+              syncedLyrics: hasSynced ? mergedLrc : null,
+              plainLyrics: hasSynced ? null : mergedLrc,
+              score: scoreCandidate(
+                candidateTitle: cTitle,
+                candidateArtist: cArtist,
+                candidateDurationSec: cDur,
+                hasSynced: hasSynced,
+                queryTitle: qTitle,
+                queryArtist: qArtist,
+                targetDurationSec: durationSec,
+              ),
+            ),
+          );
+        } catch (_) {}
+      }
+      return out;
     } catch (_) {
       return const [];
     }

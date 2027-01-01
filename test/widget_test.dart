@@ -219,5 +219,11 @@ void main() {
       LyricService.isLyricSuspicious(shortDoc, audioDurationMs: 240000),
       isTrue,
     );
+
+    // Base64 of UTF-8 BOM + "[00:01.00]测试歌词"
+    final decoded = LyricService.decodeKugouBase64Lrc(
+      '77u/WzAwOjAxLjAwXea1i+ivleatjOivjQ==',
+    );
+    expect(decoded, '[00:01.00]测试歌词');
   });
 }

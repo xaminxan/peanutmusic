@@ -264,7 +264,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                           subtitle: Text(
-                            '${c.artistName} · ${c.albumName.isEmpty ? "单曲" : c.albumName}',
+                            '[${c.sourceName}] ${c.artistName}${c.albumName.isEmpty ? "" : " · ${c.albumName}"}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
